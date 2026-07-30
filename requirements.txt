@@ -1,0 +1,35 @@
+# Khmer MMS-TTS pipeline -- pinned for reproducibility.
+# Mirrors the Colab install cell in khmer_finetune.py.
+#
+# NOTE: torch/torchvision/torchaudio are NOT pinned to a specific CUDA build
+# here. Install the wheel matching your CUDA version first, e.g. on CUDA 12.1:
+#   pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 \
+#       --index-url https://download.pytorch.org/whl/cu121
+
+transformers==4.46.1
+datasets==2.21.0
+accelerate==1.1.1
+librosa==0.10.2.post1
+soundfile==0.12.1
+torch==2.5.1
+torchvision==0.20.1
+torchaudio==2.5.1
+tensorboard==2.18.0
+matplotlib==3.9.2
+safetensors==0.4.5
+jiwer==3.0.5
+# tensorboard 2.18 still imports pkg_resources (removed in setuptools>=70)
+setuptools==69.5.1
+
+# --- Khmer NLP stack (analysis stage only; safe to skip if you skip analysis) ---
+lexicalrichness
+khmer_nlp_toolkits
+khmer-nlp-kcc
+uroman
+khmerphonemizer
+
+# --- Evaluation ---
+pymcd
+pandas
+numpy
+PyYAML>=6.0

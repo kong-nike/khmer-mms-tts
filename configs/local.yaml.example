@@ -1,0 +1,36 @@
+# ============================================================================
+# local.yaml.example -- TEMPLATE. Copy this file to local.yaml on EACH machine
+# and fill in the paths. local.yaml is git-ignored, so it never gets pushed.
+# ----------------------------------------------------------------------------
+# This is the ONLY file you edit to make the repo run on your machine.
+# base.yaml (shared defaults) and sN_*.yaml (per-subset) stay generic and
+# committed -- they never contain machine-specific paths.
+# ============================================================================
+
+# --- Pick ONE block below and delete the other. ---
+
+# ===== LAPTOP (local dev, venv) =====
+raw_corpus:    /home/YOUR_USERNAME/data/sabay-corpus/Female
+processed_dir: /home/YOUR_USERNAME/data/processed/Female
+project_root:  /home/YOUR_USERNAME/khmer-tts-out
+repo_dir:      /home/YOUR_USERNAME/khmer-mms-tts/finetune-hf-vits
+work_dir:      /home/YOUR_USERNAME/khmer-tts-out/work
+
+# ===== LIGHTNING AI STUDIO =====
+# raw_corpus:    /teamspace/datasets/sabay-corpus/Female
+# processed_dir: /teamspace/datasets/processed/Female
+# project_root:  /teamspace/saved_models/khmer-tts
+# repo_dir:      /teamspace/studios/this-studio/finetune-hf-vits
+# work_dir:      /teamspace/studios/this-studio/work
+
+# ===== COLAB (legacy, if you still use it) =====
+# raw_corpus:    /content/drive/MyDrive/AI Sound Record/sabay-corpus/Female
+# processed_dir: /content/drive/MyDrive/dataset/Trainable/Female
+# project_root:  /content/drive/MyDrive/khmer-tts
+# repo_dir:      /content/finetune-hf-vits
+# work_dir:      /content
+
+# --- Optional machine-specific overrides (uncomment to change defaults) ---
+# batch_size: 8          # smaller if laptop GPU has <16GB VRAM
+# precision: fp16        # fp16 | bf16 (bf16 needs Ampere+ : A100, RTX 30xx+)
+# max_steps: 50000       # shorter run for laptop dev

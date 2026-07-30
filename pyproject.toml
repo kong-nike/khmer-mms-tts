@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "khmer-mms-tts"
+version = "1.0.0"
+description = "Reproducible fine-tuning pipeline for Facebook MMS-TTS on Khmer speech."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Khmer TTS Research" }]
+dependencies = [
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+# Install the heavy stack separately to avoid forcing torch on CPU-only
+# machines that only want to run analysis/monitor/visualize.
+train = [
+    "transformers==4.46.1", "datasets==2.21.0", "accelerate==1.1.1",
+    "torch==2.5.1", "librosa==0.10.2.post1", "soundfile==0.12.1",
+    "safetensors==0.4.5", "tensorboard==2.18.0",
+]
+analysis = [
+    "lexicalrichness", "khmer_nlp_toolkits", "khmer-nlp-kcc",
+    "khmerphonemizer", "uroman", "pandas", "matplotlib",
+]
+eval = ["pymcd", "librosa", "soundfile", "pandas"]
+
+[project.scripts]
+khmer-tts = "khmer_tts.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+khmer_tts = ["../../configs/*.yaml"]

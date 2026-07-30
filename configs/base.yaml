@@ -1,0 +1,62 @@
+# ============================================================================
+# base.yaml -- shared defaults for all subset runs (S1_5h .. S4_19h)
+# ----------------------------------------------------------------------------
+# This file is COMMITTED to git and shared across all machines (laptop +
+# Lightning). It must NOT contain machine-specific paths.
+#
+# The five storage roots (raw_corpus, processed_dir, project_root, repo_dir,
+# work_dir) live in configs/local.yaml, which is git-ignored. Copy
+# configs/local.yaml.example to configs/local.yaml on each machine and fill
+# in your paths there. See docs/LIGHTNING_MIGRATION.md.
+# ============================================================================
+
+# --- Subset (overridden per-file) ---
+subset_id: S4_19h
+
+# --- Storage roots: set these in configs/local.yaml (git-ignored) ------------
+# Do NOT set them here. If they're missing, load_config() will tell you to
+# create local.yaml. Example values for laptop / Lightning / Colab are in
+# configs/local.yaml.example.
+
+# --- Upstream repo pin -------------------------------------------------------
+# Pinned commit of ylacombe/finetune-hf-vits the patches were written against.
+# Empty = latest HEAD (not recommended for reproducibility).
+upstream_commit: ""
+upstream_url: https://github.com/ylacombe/finetune-hf-vits.git
+
+# --- Training hyperparameters ------------------------------------------------
+batch_size: 16
+precision: fp16          # fp16 | bf16  (bf16 recommended on A100)
+max_steps: 100000
+learning_rate: 2.0e-5
+warmup_ratio: 0.01
+lr_scheduler_type: cosine
+eval_steps: 2000
+save_steps: 2000
+save_total_limit: 100    # keep ALL checkpoints (~45GB); storage is cheap, re-runs aren't
+logging_steps: 25
+seed: 42
+per_device_eval_batch_size: 4
+eval_accumulation_steps: 4
+gradient_accumulation_steps: 1
+
+# --- Audio ---
+max_duration_in_seconds: 14.0
+min_duration_in_seconds: 1.0
+sample_rate: 16000
+
+# --- VITS loss weights (do NOT change without reading the loss-balance notes
+# in docs/DEVELOPER.md; these keep the GAN's five loss terms on comparable
+# gradient scales) ---
+weight_disc: 3
+weight_fmaps: 1
+weight_gen: 1
+weight_kl: 1.5
+weight_duration: 1
+weight_mel: 35
+
+# --- Generation sample (Khmer text emitted at each eval step) ---
+full_generation_sample_text: "ប្រាសាទ អង្គរវត្ត របស់ កម្ពុជា គឺជា បេតិកភណ្ឌ ពិភពលោក"
+
+# --- Base HF model (converted locally by train.environment) ---
+base_model_id: facebook/mms-tts-khm

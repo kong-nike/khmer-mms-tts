@@ -1,0 +1,4 @@
+# s2_10h -- cumulative S2_10h subset.
+# Inherits everything from base.yaml; only subset_id differs.
+# (max_steps can be overridden here if you want shorter runs on smaller subsets.)
+subset_id: S2_10h

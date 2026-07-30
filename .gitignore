@@ -1,0 +1,52 @@
+# Byte-compiled / optimized
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Virtual envs
+env/
+venv/
+.venv/
+
+# Machine-specific config override (per-machine; never commit).
+# Copy configs/local.yaml.example -> configs/local.yaml on each machine.
+configs/local.yaml
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# --- ML artefacts (never commit these) ---
+outputs/
+checkpoints/
+final_model/
+data/
+*.wav
+*.flac
+*.mp3
+*.safetensors
+*.bin
+*.pt
+*.pth
+
+# TensorBoard
+runs/
+events.out.tfevents.*
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local HF dataset caches (regenerated from CSVs)
+/train_*
+/eval_shared
+
+# Lightning AI
+.lightning/
