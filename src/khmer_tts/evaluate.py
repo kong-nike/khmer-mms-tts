@@ -15,15 +15,21 @@ This preserves the methodology from the original Colab MCD cell:
   (``utt_NNNN.wav``), so the MCD pairing is filename-driven.
 * ``Calculate_MCD(MCD_mode="dtw")`` instantiated once and reused per pair.
 * Per-utterance ``try/except`` so one bad synthesis does not abort the run.
+* NO peak normalization of synthesized audio. The original Colab cell wrote
+  raw pipeline output; normalizing synth while leaving ground truth at its
+  natural level inflates DTW-MCD by ~2x (migration log Bug 4.4). Do NOT
+  re-add normalization without updating both sides of the pair.
 
 Additions vs. the notebook:
 
 * The notebook only printed the mean; we also emit median and std (cheap to
   compute, and std is the diagnostic for "is one or two utterances dragging
   the mean around").
-* The notebook sampled 20 rows with ``random_state=42``; we keep that
-  behaviour for comparability, but skip the sample when the test set is
-  already <= 20 rows.
+* The notebook sampled 20 rows with ``random_state=42``; that was
+  unrepresentative (migration log Bug 4.2) and is removed. The default is now
+  the FULL shared test set; use ``--limit N`` for a quick smoke test.
+* Device selection is explicit (GPU when available) to avoid the silent CPU
+  fallback seen on Lightning (migration log Bug 4.3).
 """
 
 from __future__ import annotations
@@ -37,32 +43,58 @@ import librosa
 import numpy as np
 import pandas as pd
 import soundfile as sf
+import torch
 from transformers import pipeline
 
 from khmer_tts.config import add_config_arg, load_config
 from khmer_tts.paths import ensure_dirs
 
 
-def _load_exported_pipeline(export_dir: str):
+def _select_device() -> int:
+    """Pick the device for the synthesis pipeline.
+
+    Returns 0 (first GPU) if CUDA is available, else -1 (CPU). Making this
+    explicit avoids the silent CPU fallback that killed a 592-utterance eval
+    run on Lightning when the pipeline defaulted to CPU despite a T4 being
+    present (migration log Bug 4.3).
+    """
+    if torch.cuda.is_available():
+        print(f"CUDA available: {torch.cuda.get_device_name(0)} -- using GPU (device=0)")
+        return 0
+    print("WARNING: CUDA not available -- using CPU (device=-1). Eval will be slow.")
+    return -1
+
+
+def _load_exported_pipeline(export_dir: str, device: int):
     """Load the exported model as a ``text-to-speech`` pipeline.
 
     Using the pipeline (rather than raw ``VitsModel.from_pretrained``) mirrors
     the notebook's MCD cell exactly. The pipeline returns a dict with
     ``"audio"`` and ``"sampling_rate"`` keys.
+
+    ``device`` is passed explicitly (0 for GPU, -1 for CPU) to avoid the
+    silent CPU fallback seen on Lightning (migration log Bug 4.3).
     """
-    print(f"⏳ Loading exported model from {export_dir} ...")
-    # device=0 was conditional in the notebook ("remove if using CPU"); we
-    # leave the pipeline's default device selection alone.
-    synthesiser = pipeline("text-to-speech", model=export_dir, device=0)
-    print("✅ Model loaded.")
+    print(f"Loading exported model from {export_dir} (device={device}) ...")
+    synthesiser = pipeline("text-to-speech", model=export_dir, device=device)
+    print("Model loaded.")
     return synthesiser
 
 
-def calculate_mcd(cfg: dict[str, Any], step: int) -> dict[str, float | int | None]:
+def calculate_mcd(
+    cfg: dict[str, Any],
+    step: int,
+    limit: int = 0,
+) -> dict[str, float | int | None]:
     """Synthesise the shared test set and compute MCD against ground truth.
 
     Returns a dict with ``mean``, ``median``, ``std``, ``count`` (count is
     the number of utterance pairs that produced a valid MCD value).
+
+    ``limit`` > 0 caps the number of test utterances (for smoke tests);
+    ``limit`` == 0 (default) evaluates the FULL shared test set. The original
+    notebook hardcoded a 20-row sample, which was unrepresentative (migration
+    log Bug 4.2); the default is now the complete set.
     """
     export_dir = cfg["paths"]["final_model_dir"](step)
     eval_dir = cfg["paths"]["mcd_eval_dir"](step)
@@ -73,15 +105,19 @@ def calculate_mcd(cfg: dict[str, Any], step: int) -> dict[str, float | int | Non
     test_csv = cfg["paths"]["test_csv"]
     sample_rate = cfg["sample_rate"]
 
-    # --- load exported model ---
-    synthesiser = _load_exported_pipeline(export_dir)
+    # --- load exported model (explicit device -- Bug 4.3) ---
+    device = _select_device()
+    synthesiser = _load_exported_pipeline(export_dir, device)
 
-    # --- load test set ---
-    print(f"📖 Reading {test_csv} ...")
+    # --- load test set (full set by default -- Bug 4.2 removed the 20-cap) ---
+    print(f"Reading {test_csv} ...")
     test_df = pd.read_csv(test_csv)
-    # Evaluate on the full shared test set (no 20-row sampling).
+    total_in_csv = len(test_df)
+    if limit and limit > 0 and len(test_df) > limit:
+        test_df = test_df.sample(n=limit, random_state=42).reset_index(drop=True)
+        print(f"   --limit={limit}: sampled {len(test_df)} of {total_in_csv} utterances.")
     test_df["normalized_text"] = test_df["normalized_text"].fillna("").astype(str)
-    print(f"   {len(test_df)} utterances.")
+    print(f"   {len(test_df)} utterances will be evaluated.")
 
     # --- synthesise + write GT + synth wavs ---
     for i, row in test_df.iterrows():
@@ -94,7 +130,7 @@ def calculate_mcd(cfg: dict[str, Any], step: int) -> dict[str, float | int | Non
             gt_audio, _ = librosa.load(audio_path, sr=sample_rate)
             sf.write(os.path.join(gt_dir, fname), gt_audio, sample_rate)
         except Exception as e:
-            print(f"  ⚠️ GT load failed for {fname} ({audio_path}): {e}")
+            print(f"  SKIP GT load failed for {fname} ({audio_path}): {e}")
             continue
 
         # Synthesised
@@ -105,13 +141,19 @@ def calculate_mcd(cfg: dict[str, Any], step: int) -> dict[str, float | int | Non
             if audio.ndim == 2:
                 audio = audio[0]
             if not np.isfinite(audio).all():
-                print(f"  ❌ {fname}: NaN in synthesis, skipping")
+                print(f"  SKIP {fname}: NaN in synthesis, skipping")
                 continue
+            # DO NOT peak-normalize. The original Colab MCD cell wrote raw
+            # synthesized audio; normalizing synth while leaving ground truth
+            # at its natural level introduces a systematic energy mismatch
+            # that inflates DTW-MCD by ~2x (migration log Bug 4.4).
+            # Confirmed empirically: S1 with normalization -> 10.41 dB;
+            # S1 without normalization -> 5.075 dB (matches Colab S4: 4.72).
             syn_rate = int(speech.get("sampling_rate", sample_rate))
             sf.write(os.path.join(syn_dir, fname), audio, syn_rate)
         except Exception as e:
             # Keep the per-utterance skip pattern from the notebook.
-            print(f"  ❌ {fname}: synthesis error: {e}")
+            print(f"  SKIP {fname}: synthesis error: {e}")
             continue
 
     # --- MCD calculation (DTW mode) ---
@@ -152,9 +194,9 @@ def calculate_mcd(cfg: dict[str, Any], step: int) -> dict[str, float | int | Non
     }
     print("\n" + "=" * 60)
     print(f">> {cfg['subset_id']} step={step} MCD (pymcd, DTW mode):")
-    print(f"   mean   = {summary['mean']:.2f} dB")
-    print(f"   median = {summary['median']:.2f} dB")
-    print(f"   std    = {summary['std']:.2f} dB")
+    print(f"   mean   = {summary['mean']:.3f} dB")
+    print(f"   median = {summary['median']:.3f} dB")
+    print(f"   std    = {summary['std']:.3f} dB")
     print(f"   count  = {summary['count']}")
     print("=" * 60)
     return summary
@@ -174,12 +216,21 @@ def main() -> None:
         required=True,
         help="Exported checkpoint step to evaluate.",
     )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=0,
+        help=(
+            "Cap the number of test utterances (for smoke tests). "
+            "0 = evaluate the FULL shared test set (default)."
+        ),
+    )
     args = parser.parse_args()
 
     cfg = load_config(args.config)
-    calculate_mcd(cfg, args.step)
+    calculate_mcd(cfg, args.step, limit=args.limit)
 
 
 if __name__ == "__main__":
     main()
-
+    

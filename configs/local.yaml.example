@@ -30,7 +30,4 @@ work_dir:      /home/YOUR_USERNAME/khmer-tts-out/work
 # repo_dir:      /content/finetune-hf-vits
 # work_dir:      /content
 
-# --- Optional machine-specific overrides (uncomment to change defaults) ---
-# batch_size: 8          # smaller if laptop GPU has <16GB VRAM
-# precision: fp16        # fp16 | bf16 (bf16 needs Ampere+ : A100, RTX 30xx+)
-# max_steps: 50000       # shorter run for laptop dev
+

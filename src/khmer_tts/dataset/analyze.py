@@ -150,11 +150,14 @@ def segment_words(cfg: dict[str, Any]) -> None:
                 continue
             tokens = tokenize_words(text)
             for tok_idx, tok in enumerate(tokens):
+                # DictWriter (see _csv_writer) requires a dict, not a list.
+                # Passing a list here raises AttributeError: 'list' object has
+                # no attribute 'keys' -- this was Bug 4.1 in the migration log.
                 writer.writerow({
-                    'subset': subset_id,
-                    'utterance_idx': utt_idx,
-                    'token_idx': tok_idx,
-                    'token': tok,
+                    "subset": subset_id,
+                    "utterance_idx": utt_idx,
+                    "token_idx": tok_idx,
+                    "token": tok,
                 })
             total_tokens += len(tokens)
 
@@ -674,9 +677,10 @@ def compute_phoneme_frequency(cfg: dict[str, Any]) -> None:
 def _csv_writer(fileobj, fieldnames):
     """csv.writer that also writes the header row (DictWriter, actually).
 
-    Tiny shim kept so :func:`segment_words` can mirror the original
-    notebook's ``writer.writeheader()`` + ``writer.writerow([...])`` pattern
-    while still using :class:`csv.DictWriter` for consistent quoting.
+    Tiny shim so :func:`segment_words` can call ``writeheader()`` + 
+    ``writerow({dict})`` while using :class:`csv.DictWriter` for consistent
+    quoting. NOTE: callers MUST pass a dict (not a list) to ``writerow`` --
+    see migration log Bug 4.1.
     """
     import csv as _csv
     return _csv.DictWriter(fileobj, fieldnames=fieldnames)
