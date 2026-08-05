@@ -6,6 +6,6 @@
   "project_root": "/content/drive/MyDrive/khmer-tts",
   "batch_size": 16,
   "precision": "fp16",
-  "max_steps": 100000,
+  "max_steps": 60000,
   "learning_rate": 2e-5
 }

@@ -2,3 +2,4 @@
 # Inherits everything from base.yaml; only subset_id differs.
 # (max_steps can be overridden here if you want shorter runs on smaller subsets.)
 subset_id: S3_15h
+max_steps: 88000

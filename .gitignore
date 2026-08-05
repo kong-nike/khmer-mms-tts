@@ -50,3 +50,5 @@ events.out.tfevents.*
 
 # Lightning AI
 .lightning/
+finetune-hf-vits/
+*.log

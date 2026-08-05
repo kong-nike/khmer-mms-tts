@@ -150,7 +150,12 @@ def segment_words(cfg: dict[str, Any]) -> None:
                 continue
             tokens = tokenize_words(text)
             for tok_idx, tok in enumerate(tokens):
-                writer.writerow([subset_id, utt_idx, tok_idx, tok])
+                writer.writerow({
+                    'subset': subset_id,
+                    'utterance_idx': utt_idx,
+                    'token_idx': tok_idx,
+                    'token': tok,
+                })
             total_tokens += len(tokens)
 
     print(f"     -> {tokens_out_path}  ({total_tokens:,} tokens)")

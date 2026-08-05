@@ -53,7 +53,7 @@ def _load_exported_pipeline(export_dir: str):
     print(f"⏳ Loading exported model from {export_dir} ...")
     # device=0 was conditional in the notebook ("remove if using CPU"); we
     # leave the pipeline's default device selection alone.
-    synthesiser = pipeline("text-to-speech", model=export_dir)
+    synthesiser = pipeline("text-to-speech", model=export_dir, device=0)
     print("✅ Model loaded.")
     return synthesiser
 
@@ -79,9 +79,7 @@ def calculate_mcd(cfg: dict[str, Any], step: int) -> dict[str, float | int | Non
     # --- load test set ---
     print(f"📖 Reading {test_csv} ...")
     test_df = pd.read_csv(test_csv)
-    # Use the same 20-row sample as the notebook for comparability across runs.
-    if len(test_df) > 20:
-        test_df = test_df.sample(n=20, random_state=42).reset_index(drop=True)
+    # Evaluate on the full shared test set (no 20-row sampling).
     test_df["normalized_text"] = test_df["normalized_text"].fillna("").astype(str)
     print(f"   {len(test_df)} utterances.")
 
@@ -109,9 +107,6 @@ def calculate_mcd(cfg: dict[str, Any], step: int) -> dict[str, float | int | Non
             if not np.isfinite(audio).all():
                 print(f"  ❌ {fname}: NaN in synthesis, skipping")
                 continue
-            peak = float(np.max(np.abs(audio)))
-            if peak > 0:
-                audio = audio / peak * 0.95
             syn_rate = int(speech.get("sampling_rate", sample_rate))
             sf.write(os.path.join(syn_dir, fname), audio, syn_rate)
         except Exception as e:
@@ -187,3 +182,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

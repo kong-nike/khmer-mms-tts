@@ -80,10 +80,30 @@ def csv_to_hf_dataset(csv_path: str, cache_path: str, label: str) -> None:
 
     # Single-speaker dataset: all speaker_id = 0
     df["speaker_id"] = 0
-
+    df["audio"] = df["audio"].apply(
+        lambda x: {"path": x}
+    )
     # Build HF Dataset and cast audio
-    ds = Dataset.from_pandas(df, preserve_index=False)
-    ds = ds.cast_column("audio", Audio(sampling_rate=16000))
+    # Build HF Dataset with Audio feature
+    from datasets import Features, Value
+
+    features = Features({
+        "audio": Audio(sampling_rate=16000),
+        "story_code": Value("string"),
+        "chapter": Value("string"),
+        "sub_batch": Value("string"),
+        "audio_filename": Value("string"),
+        "raw_text": Value("string"),
+        "text": Value("string"),
+        "duration_sec": Value("float64"),
+        "speaker_id": Value("int64"),
+    })
+
+    ds = Dataset.from_pandas(
+        df,
+        features=features,
+        preserve_index=False,
+    )
     ds.save_to_disk(cache_path)
     print(f"  [{label}] saved {len(ds)} samples to {cache_path}")
 
