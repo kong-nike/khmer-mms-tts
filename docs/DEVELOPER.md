@@ -180,7 +180,79 @@ by eval loss.
   extension would require re-introducing speaker embeddings (currently
   overridden via `override_speaker_embeddings: true`).
 
-## 7. File map
+## 7. Known issues corrected post-migration
+
+The Colab → Lightning AI migration surfaced four bugs in the committed code.
+All are fixed in this repository; this section documents them for thesis
+auditability (see migration log §4 for the full narrative).
+
+### 7.1 `analyze.py` — DictWriter/list mismatch (Bug 4.1)
+
+`segment_words()` constructed a `csv.DictWriter` but called `writerow()` with
+a positional list, raising `AttributeError: 'list' object has no attribute
+'keys'` on the first `make analyze` run.
+
+**Fix:** pass a dict keyed to the declared fieldnames
+(`subset`, `utterance_idx`, `token_idx`, `token`). See `analyze.py` §`segment_words`.
+
+### 7.2 `evaluate.py` — Hardcoded 20-sample evaluation cap (Bug 4.2)
+
+The original `evaluate.py` sampled only 20 rows (`random_state=42`) from the
+592-row `shared_test.csv`, regardless of test-set size. This was
+unrepresentative: S1 on 20 samples gave 10.41 dB vs. a different figure on the
+full set.
+
+**Fix:** the default is now the **full** shared test set. A `--limit N` CLI
+flag is retained for quick smoke tests (defaults to 0 = all). See `evaluate.py`
+§`calculate_mcd`.
+
+### 7.3 `evaluate.py` — Silent CPU fallback during synthesis (Bug 4.3)
+
+`pipeline("text-to-speech", ...)` was called without a `device=` argument. On
+Lightning this silently ran on CPU despite a T4 being available, causing a
+full 592-utterance eval to be killed by the Studio's auto-sleep before it
+could finish.
+
+**Fix:** `_select_device()` checks `torch.cuda.is_available()` and passes
+`device=0` (GPU) or `device=-1` (CPU) explicitly. See `evaluate.py`
+§`_select_device`.
+
+### 7.4 `evaluate.py` — Peak-normalization inflating MCD scores (Bug 4.4, CRITICAL)
+
+The most significant finding. `evaluate.py` peak-normalized synthesized audio
+(`audio / peak * 0.95`) before writing it to disk for MCD comparison, while
+ground-truth audio was left at its natural recording level. This **asymmetric**
+normalization introduced a systematic energy mismatch, inflating DTW-mode MCD
+by approximately 2×.
+
+| Subset | MCD (with normalization, flawed) | MCD (no normalization, corrected) |
+|---|---|---|
+| S1_5h  | 10.41 dB | **5.075 dB** (mean), 4.993 dB (median) |
+| S4_19h | 4.72 dB (Colab, never normalized) | 4.720 dB (confirmed) |
+
+The corrected S1 figure (5.075 dB) closely matches S4 (4.720 dB), confirming
+the ~2× inflation was an artifact, not a genuine model-quality difference.
+
+**Fix:** the normalization block is removed. Raw synthesized audio is written
+directly, matching the original Colab methodology. A guard comment in
+`evaluate.py` explains *why* no normalization (so it is not re-added). S2_10h
+and S3_15h were evaluated with the flawed script and **must be re-evaluated**
+with the corrected script before their MCD scores are valid for cross-subset
+comparison.
+
+### 7.5 Data-split integrity (confirmed, no fix needed)
+
+A concern that Colab-trained S4 and Lightning-trained S1–S3 might use
+different train/val/test splits (same seed 42, but potentially different
+pre-shuffle file ordering across machines) was investigated and dismissed.
+Comparison on a machine-independent composite key
+(`story_code`, `chapter`, `audio_filename`) showed **100% overlap** across
+all files: unified manifest (11,746/11,746), shared test set (592/592), and
+S4_19h subset (10,562/10,562). The split is byte-identical in content between
+environments; only the `audio_path` prefix differs (Colab `/content/drive/...`
+vs. Lightning `/teamspace/...`).
+
+## 8. File map
 
 ```
 src/khmer_tts/
