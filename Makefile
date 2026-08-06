@@ -1,21 +1,21 @@
 # ============================================================================
 # Makefile -- one command per pipeline stage. This is the entry point your
-# supervisor remembers: `make train S=s4_19h`.
+# supervisor remembers: `make train S=s4`.
 # ----------------------------------------------------------------------------
-# S : subset config name (without .yaml). Default s4_19h.
+# S : subset config name (without .yaml). Default s4.
 # STEP : checkpoint step for export/infer/eval. Default 100000.
 # ============================================================================
 
-S    ?= s4_19h
+S ?= s4
 STEP ?= 100000
-CFG  := configs/$(S).yaml
-PY   := python
+CFG := configs/$(S).yaml
+PY := python
 
 .PHONY: help install prepare analyze env train export infer evaluate monitor viz clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+		awk 'BEGIN {FS = ":.*?## "}; {printf " \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 install: ## pip install -r requirements.txt
 	$(PY) -m pip install -r requirements.txt

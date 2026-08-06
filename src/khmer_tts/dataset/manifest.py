@@ -4,18 +4,18 @@ This module is the dependency-free foundation imported by both
 :mod:`khmer_tts.dataset.prepare` and :mod:`khmer_tts.dataset.analyze`.
 It contains:
 
-  - ``STORY_CODE_MAP``   -- short codes for the 10 story folders in the corpus.
-  - ``SUBSET_ORDER``     -- the four cumulative subset ids (S1_5h .. S4_19h).
+  - ``STORY_CODE_MAP`` -- short codes for the 10 story folders in the corpus.
+  - ``SUBSET_ORDER`` -- the four cumulative subset ids (S1 .. S4).
   - ``MANIFEST_FIELDNAMES`` -- column schema shared by the unified manifest and
-    every per-subset CSV (matches Cell 0 / Cell 1 / Cell 2 of the original
-    Colab notebook).
+    every per-subset CSV (matches  /  /  of the original
+    reference script).
   - :func:`get_wav_duration` -- header-only WAV duration reader (no full audio
-    load). Faithfully copied from Cell 1.
+    load). Faithfully copied from .
   - :func:`read_csv_rows`, :func:`write_csv_rows`, :func:`write_dict_csv`,
     :func:`append_summary_row` -- small CSV helpers used by the higher-level
     pipeline stages. These are pure utilities; no domain logic lives here.
 
-Nothing in this module touches Colab, Google Drive, or the filesystem layout
+Nothing in this module touches , Google Drive, or the filesystem layout
 beyond what the caller passes in. All paths come from ``cfg["paths"]`` in the
 calling stage.
 
@@ -35,7 +35,7 @@ from typing import Any, Iterable
 
 # -- STORY CODE MAP (used by all cells) --
 # Short codes for the 10 story folders under raw_corpus. Copied verbatim from
-# Cell 0 of data_khmer.ipynb. The manifest's `story_code` column uses these.
+#  of data_khmer.ipynb. The manifest's `story_code` column uses these.
 STORY_CODE_MAP: dict[str, str] = {
     '1-Bopha Cheangmai': 'BC',
     '2-Phuong Mealea': 'PM',
@@ -53,11 +53,11 @@ STORY_CODE_MAP: dict[str, str] = {
 # Only cumulative scale tiers now; the low-diversity axis was removed during
 # the methodology review (see alignment review - one independent variable,
 # scale, only).
-SUBSET_ORDER: list[str] = ['S1_5h', 'S2_10h', 'S3_15h', 'S4_19h']
+SUBSET_ORDER: list[str] = ['S1', 'S2', 'S3', 'S4']
 
 # -- MANIFEST COLUMN SCHEMA --
 # Shared by unified_manifest.csv, shared_val.csv, shared_test.csv, and every
-# subset_*.csv. Must stay in sync with Cell 1 / Cell 2 of the original notebook.
+# subset_*.csv. Must stay in sync with  /  of the upstream pipeline.
 MANIFEST_FIELDNAMES: list[str] = [
     'audio_path', 'story_code', 'chapter', 'sub_batch',
     'audio_filename', 'raw_text', 'normalized_text', 'duration_sec',
@@ -69,7 +69,7 @@ def get_wav_duration(filepath: str) -> float:
     audio load). Returns ``-1.0`` on any parse error or missing ``data``
     chunk.
 
-    Faithfully copied from Cell 1 of data_khmer.ipynb. The original walks the
+    Faithfully copied from  of data_khmer.ipynb. The original walks the
     RIFF chunk list looking for ``fmt `` (to read ``byte_rate``) and then
     ``data`` (to compute ``chunk_size / byte_rate``). This is dramatically
     cheaper than loading the full waveform through :mod:`librosa` or
@@ -79,7 +79,7 @@ def get_wav_duration(filepath: str) -> float:
         with open(filepath, 'rb') as f:
             if f.read(4) != b'RIFF':
                 return -1.0
-            f.read(4)  # overall size (unused)
+            f.read(4) # overall size (unused)
             if f.read(4) != b'WAVE':
                 return -1.0
             # Walk chunks until we find the format chunk.

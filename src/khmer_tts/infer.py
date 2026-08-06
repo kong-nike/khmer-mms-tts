@@ -6,11 +6,11 @@ single text input.
 
 The output wav is written to
 ``{project_root}/outputs/{subset_id}_{step}_demo.wav`` (peak-normalised to
-0.95, matching the original notebook).
+0.95, matching the original script).
 
 CLI::
 
-    python -m khmer_tts.infer --config s4_19h --step 100000 \\
+    python -m khmer_tts.infer --config s4 --step 100000 \\
         --text "ប្រាសាទ អង្គរវត្ត របស់ កម្ពុជា"
 
 If ``--text`` is omitted, ``cfg["full_generation_sample_text"]`` is used.
@@ -44,21 +44,21 @@ def generate(cfg: dict[str, Any], step: int, text: str | None = None) -> str:
     config_sample_rate = cfg["sample_rate"]
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"🖥️  Device: {device}")
-    print(f"⏳ Loading exported model from {export_dir} ...")
+    print(f" Device: {device}")
+    print(f" Loading exported model from {export_dir} ...")
 
     model = VitsModel.from_pretrained(export_dir).to(device)
     model.eval()
     tokenizer = VitsTokenizer.from_pretrained(export_dir)
 
-    # The notebook printed ``model.config.sampling_rate`` so we follow the
+    # The script printed ``model.config.sampling_rate`` so we follow the
     # model's own claim when writing the wav; fall back to the config value.
     out_rate = int(getattr(model.config, "sampling_rate", None) or config_sample_rate)
-    print(f"✅ Model loaded (sampling_rate={out_rate}).")
+    print(f" Model loaded (sampling_rate={out_rate}).")
 
-    print(f"🎤 Synthesising: {text}")
+    print(f" Synthesising: {text}")
     inputs = tokenizer(text, return_tensors="pt").to(device)
-    # The notebook explicitly casts input_ids to long; keep it.
+    # The script explicitly casts input_ids to long; keep it.
     inputs["input_ids"] = inputs["input_ids"].long()
 
     with torch.no_grad():
@@ -69,7 +69,7 @@ def generate(cfg: dict[str, Any], step: int, text: str | None = None) -> str:
             "NaN/Inf in synthesised waveform -- checkpoint may be corrupt."
         )
 
-    # Peak-normalise to 0.95 (same as the notebook) so the demo is audible.
+    # Peak-normalise to 0.95 (same as the reference script) so the demo is audible.
     peak = float(np.max(np.abs(wav)))
     if peak > 0:
         wav = wav / peak * 0.95
@@ -80,8 +80,8 @@ def generate(cfg: dict[str, Any], step: int, text: str | None = None) -> str:
     sf.write(out_path, wav, out_rate)
 
     duration = len(wav) / out_rate
-    print(f"   Peak: {peak:.3f}  Duration: {duration:.2f}s")
-    print(f"💾 Wrote {out_path}")
+    print(f" Peak: {peak:.3f} Duration: {duration:.2f}s")
+    print(f" Wrote {out_path}")
     return out_path
 
 

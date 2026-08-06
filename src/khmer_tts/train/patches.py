@@ -19,7 +19,7 @@ replacement, re-read the file, assert the *new* pattern landed, print. The
 files so the patches are re-applicable across runs (a previous run's edits are
 reset to upstream before re-patching).
 
-Carried verbatim from the original Colab notebook:
+Preserved from the upstream pipeline:
 
     Three patches to the upstream script. Each asserts the pattern matched --
     a silent no-op here = a confusing KeyError 4 hours into training.
@@ -49,7 +49,7 @@ def patch_speaker_id(repo_dir: str) -> None:
     """Patch A: make ``speaker_id`` optional in the data collator.
 
     Before: ``speaker_id=batch["speaker_id"],``
-    After:  ``speaker_id=batch.get("speaker_id", None),``
+    After: ``speaker_id=batch.get("speaker_id", None),``
 
     Single-speaker datasets set ``speaker_id=0``, but the upstream collator
     hard-indexes ``batch["speaker_id"]``. Our HF datasets include the column,
@@ -79,7 +79,7 @@ def patch_load_from_disk(repo_dir: str) -> None:
     """Patch B: swap ``load_dataset(...)`` -> ``load_from_disk(...)`` for local datasets.
 
     Train: ``raw_datasets["train"] = load_from_disk(data_args.dataset_name)``
-    Eval:  ``raw_datasets["eval"] = load_from_disk(os.environ.get("KHMER_EVAL_PATH", data_args.dataset_name))``
+    Eval: ``raw_datasets["eval"] = load_from_disk(os.environ.get("KHMER_EVAL_PATH", data_args.dataset_name))``
 
     The shared eval set is what makes the S1-S4 data-scale comparison
     meaningful -- every subset is scored against the *same* held-out
@@ -146,7 +146,7 @@ def patch_matplotlib_buffer(repo_dir: str) -> None:
     src = src.replace(
         "data = data.reshape(fig.canvas.get_width_height()[::-1] + (3,))",
         "width, height = fig.canvas.get_width_height()\n"
-        "    data = buf.reshape((height, width, 4))[:, :, :3]",
+        " data = buf.reshape((height, width, 4))[:, :, :3]",
     )
 
     with open(path, "w") as f:
@@ -165,7 +165,7 @@ def apply_all(repo_dir: str) -> None:
 
     Runs ``git checkout`` on the two patched files first so the patches are
     re-applicable across runs (a previous run's edits are reset to upstream
-    HEAD before re-patching, which is what the original Colab notebook did).
+    HEAD before re-patching, which is what the upstream pipeline did).
     """
     run_script = _run_script(repo_dir)
     plot_file = _plot_file(repo_dir)

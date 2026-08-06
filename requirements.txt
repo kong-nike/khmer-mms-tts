@@ -1,10 +1,10 @@
 # Khmer MMS-TTS pipeline -- pinned for reproducibility.
-# Mirrors the Colab install cell in khmer_finetune.py.
+# Mirrors the install cell in khmer_finetune.py.
 #
 # NOTE: torch/torchvision/torchaudio are NOT pinned to a specific CUDA build
 # here. Install the wheel matching your CUDA version first, e.g. on CUDA 12.1:
-#   pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 \
-#       --index-url https://download.pytorch.org/whl/cu121
+# pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 \
+# --index-url https://download.pytorch.org/whl/cu121
 
 transformers==4.46.1
 datasets==2.21.0

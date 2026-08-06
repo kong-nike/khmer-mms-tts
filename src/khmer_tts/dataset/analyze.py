@@ -1,25 +1,25 @@
 """Phases 2-7 of the Khmer TTS data analysis pipeline.
 
 This module ports Cells 3-8 of ``data_khmer.ipynb`` (plus the lexicon-merge
-sub-step embedded in Cell 7) into Colab-decoupled Python. Each phase is a
+sub-step embedded in ) into -decoupled Python. Each phase is a
 standalone function that reads the configured subset's CSVs and writes its
 own analysis artefact. The CLI runs them in order for the subset declared
 in the config.
 
 Pipeline (phase -> function -> output):
 
-  Phase 2  :func:`segment_words`           -> tokens_<subset>.csv
-  Phase 3  :func:`compute_word_frequency`  -> word_frequency_<subset>.csv
-  Phase 4  :func:`compute_lexical_diversity` -> lexical_diversity_<subset>.csv
+  Phase 2 :func:`segment_words` -> tokens_<subset>.csv
+  Phase 3 :func:`compute_word_frequency` -> word_frequency_<subset>.csv
+  Phase 4 :func:`compute_lexical_diversity` -> lexical_diversity_<subset>.csv
                                                      + lexical_diversity_summary.csv
-  Phase 5  :func:`romanize_words`          -> uroman_<subset>.csv     (OPTIONAL)
-  Phase 6  :func:`generate_ipa`            -> ipa_<subset>.csv
-            :func:`merge_lexicon`          -> lexicon_<subset>.csv    (needs uroman)
-  Phase 7  :func:`compute_phoneme_frequency`
+  Phase 5 :func:`romanize_words` -> uroman_<subset>.csv (OPTIONAL)
+  Phase 6 :func:`generate_ipa` -> ipa_<subset>.csv
+            :func:`merge_lexicon` -> lexicon_<subset>.csv (needs uroman)
+  Phase 7 :func:`compute_phoneme_frequency`
                                                -> phoneme_frequency_<subset>.csv
                                                + phoneme_frequency_summary.csv
 
-Key design notes (preserved verbatim from the original notebook so the
+Key design notes (preserved from the upstream pipeline so the
 methodology chapter stays auditable):
 
   - khnormal() is a UNICODE CANONICALIZATION step (reorders Khmer character
@@ -73,13 +73,13 @@ from .manifest import (
 
 
 # ===========================================================================
-# Phase 2 -- Word Segmentation (Cell 3)
+# Phase 2 -- Word Segmentation ()
 # ===========================================================================
 
 # Punctuation set filtered out of segmentation output. Copied verbatim from
-# Cell 3.
+# .
 PUNCT = {'។', '៕', '៖', '.', ',', '!', '?', ';', ':', '(', ')', '[', ']',
-         '{', '}', '"', "'", '«', '»', '…', '-', '—', ' '}
+         '{', '}', '"', "'", '', '', '', '-', '', ' '}
 
 
 def tokenize_words(text: str) -> list[str]:
@@ -102,7 +102,7 @@ def tokenize_words(text: str) -> list[str]:
     try:
         from khmer_nlp_toolkits.text.segmentation import word_segment
         from khmer_nlp_toolkits.text.normalize import khnormal
-    except Exception as e:  # pragma: no cover - environment guard
+    except Exception as e: # pragma: no cover - environment guard
         raise ImportError(
             "khmer_nlp_toolkits is required for word segmentation. "
             "Install with: pip install khmer_nlp_toolkits"
@@ -122,7 +122,7 @@ def segment_words(cfg: dict[str, Any]) -> None:
     ``cfg["paths"]["tokens_csv"]`` with columns
     ``subset, utterance_idx, token_idx, token``.
 
-    Output schema (copied from Cell 3):
+    Output schema (copied from ):
         subset, utterance_idx, token_idx, token
     """
     subset_id = cfg["subset_id"]
@@ -132,11 +132,11 @@ def segment_words(cfg: dict[str, Any]) -> None:
 
     subset_path = os.path.join(subsets_dir, f"subset_{subset_id}.csv")
     if not os.path.exists(subset_path):
-        print(f"  [skip] {subset_id}: file not found ({subset_path})")
+        print(f" [skip] {subset_id}: file not found ({subset_path})")
         return
 
     records = read_csv_rows(subset_path)
-    print(f"  Segmenting {subset_id} ({len(records):,} utterances)...")
+    print(f" Segmenting {subset_id} ({len(records):,} utterances)...")
 
     tokens_out_path = cfg["paths"]["tokens_csv"]
     total_tokens = 0
@@ -144,15 +144,16 @@ def segment_words(cfg: dict[str, Any]) -> None:
     with open(tokens_out_path, 'w', encoding='utf-8', newline='') as f:
         writer = _csv_writer(f, ['subset', 'utterance_idx', 'token_idx', 'token'])
         writer.writeheader()
-        for utt_idx, row in enumerate(tqdm(records, desc=f"  {subset_id}", leave=False)):
+        for utt_idx, row in enumerate(tqdm(records, desc=f" {subset_id}", leave=False)):
             text = row.get('normalized_text', '').strip()
             if not text:
                 continue
             tokens = tokenize_words(text)
             for tok_idx, tok in enumerate(tokens):
-                # DictWriter (see _csv_writer) requires a dict, not a list.
-                # Passing a list here raises AttributeError: 'list' object has
-                # no attribute 'keys' -- this was Bug 4.1 in the migration log.
+                # Pass a dict, not a list. DictWriter matches each value to
+                # its column by key, so the order of fields doesn't matter --
+                # only the key names do. A list has no keys, so it fails.
+                # Keyword: csv.DictWriter
                 writer.writerow({
                     "subset": subset_id,
                     "utterance_idx": utt_idx,
@@ -161,11 +162,11 @@ def segment_words(cfg: dict[str, Any]) -> None:
                 })
             total_tokens += len(tokens)
 
-    print(f"     -> {tokens_out_path}  ({total_tokens:,} tokens)")
+    print(f" -> {tokens_out_path} ({total_tokens:,} tokens)")
 
 
 # ===========================================================================
-# Phase 3 -- Word Frequency (Cell 4)
+# Phase 3 -- Word Frequency ()
 # ===========================================================================
 
 def compute_word_frequency(cfg: dict[str, Any]) -> None:
@@ -183,7 +184,7 @@ def compute_word_frequency(cfg: dict[str, Any]) -> None:
 
     tokens_path = cfg["paths"]["tokens_csv"]
     if not os.path.exists(tokens_path):
-        print(f"  [skip] {subset_id}: tokens file not found ({tokens_path})")
+        print(f" [skip] {subset_id}: tokens file not found ({tokens_path})")
         return
 
     tokens = [row['token'] for row in read_csv_rows(tokens_path)]
@@ -200,12 +201,12 @@ def compute_word_frequency(cfg: dict[str, Any]) -> None:
         freq.most_common(), start=1))
     write_rows_csv(out_path, ['NO', 'word', 'count'], rows)
 
-    print(f"  {subset_id}: {total_words:>8,} tokens | {unique_words:>7,} types | "
+    print(f" {subset_id}: {total_words:>8,} tokens | {unique_words:>7,} types | "
           f"hapax={hapax:>5,} | top100 coverage={top100_pct:.1f}%")
-    print(f"     -> {out_path}")
+    print(f" -> {out_path}")
 
     # Top-30 sanity print for the configured subset (original printed this for
-    # S4_19h only; per-subset mode prints it for whichever subset ran).
+    # S4 only; per-subset mode prints it for whichever subset ran).
     print(f"\n{'=' * 60}")
     print(f"Top 30 words in {subset_id}")
     print(f"{'=' * 60}")
@@ -216,10 +217,10 @@ def compute_word_frequency(cfg: dict[str, Any]) -> None:
 
 
 # ===========================================================================
-# Phase 4 -- Lexical Diversity (Cell 5)
+# Phase 4 -- Lexical Diversity ()
 # ===========================================================================
 
-# MATTR window and MTLD threshold, copied verbatim from Cell 5.
+# MATTR window and MTLD threshold, copied verbatim from .
 MATTR_WINDOW = 50
 MTLD_THRESHOLD = 0.72
 
@@ -244,7 +245,7 @@ def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
 
     Library: lexicalrichness (McCarthy & Jarvis 2010, 2007 metrics).
 
-    IMPORTANT (copied from Cell 5): ``LexicalRichness`` expects a STRING (it
+    IMPORTANT (copied from ): ``LexicalRichness`` expects a STRING (it
     tokenizes internally via whitespace split after lowercasing + digit
     stripping). Passing a list crashes with
     ``AttributeError: 'list' object has no attribute 'lower'``. For Khmer
@@ -253,7 +254,7 @@ def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
     """
     try:
         from lexicalrichness import LexicalRichness
-    except Exception as e:  # pragma: no cover - environment guard
+    except Exception as e: # pragma: no cover - environment guard
         raise ImportError(
             "lexicalrichness is required for lexical diversity. "
             "Install with: pip install lexicalrichness"
@@ -264,12 +265,12 @@ def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
 
     tokens_path = cfg["paths"]["tokens_csv"]
     if not os.path.exists(tokens_path):
-        print(f"  [skip] {subset_id}: tokens file not found ({tokens_path})")
+        print(f" [skip] {subset_id}: tokens file not found ({tokens_path})")
         return
 
     tokens = [row['token'] for row in read_csv_rows(tokens_path)]
     if not tokens:
-        print(f"  [skip] {subset_id}: no tokens")
+        print(f" [skip] {subset_id}: no tokens")
         return
 
     total_words = len(tokens)
@@ -286,12 +287,12 @@ def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
         mattr = lex.mattr(window_size=window)
     except Exception as e:
         mattr = float('nan')
-        print(f"  [warn] MATTR failed for {subset_id}: {e}")
+        print(f" [warn] MATTR failed for {subset_id}: {e}")
     try:
         mtld = lex.mtld(threshold=MTLD_THRESHOLD)
     except Exception as e:
         mtld = float('nan')
-        print(f"  [warn] MTLD failed for {subset_id}: {e}")
+        print(f" [warn] MTLD failed for {subset_id}: {e}")
 
     # Save per-subset file.
     out_path = cfg["paths"]["lexical_csv"]
@@ -320,20 +321,20 @@ def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
     }
     upsert_summary_row(summary_path, _LEXICAL_SUMMARY_FIELDS, 'subset', summary_row)
 
-    print(f"  {subset_id}: TTR={ttr:.4f} | MATTR={mattr:.4f} | "
+    print(f" {subset_id}: TTR={ttr:.4f} | MATTR={mattr:.4f} | "
           f"MTLD={mtld:.4f} | Hapax={hapax:,}")
-    print(f"     -> {out_path}")
-    print(f"     -> {summary_path} (summary row upserted)")
+    print(f" -> {out_path}")
+    print(f" -> {summary_path} (summary row upserted)")
 
 
 # ===========================================================================
-# Phase 5 -- Uroman (OPTIONAL stub) (Cell 6)
+# Phase 5 -- Uroman (OPTIONAL stub) ()
 # ===========================================================================
 
 def romanize_khmer(word: str, uroman: Any) -> str:
     """Romanize a Khmer word using uroman. Returns empty string on error.
 
-    Faithfully copied from Cell 6. ``uroman`` is a ``uroman.Uroman`` instance
+    Faithfully copied from . ``uroman`` is a ``uroman.Uroman`` instance
     (the caller initializes it once because loading is expensive).
     """
     try:
@@ -360,7 +361,7 @@ def romanize_words(cfg: dict[str, Any]) -> None:
     """
     try:
         from uroman import Uroman
-    except Exception as e:  # pragma: no cover - environment guard
+    except Exception as e: # pragma: no cover - environment guard
         raise ImportError(
             "uroman is required for Phase 5 (optional). "
             "Install with: pip install uroman"
@@ -372,20 +373,20 @@ def romanize_words(cfg: dict[str, Any]) -> None:
 
     # Initialize Uroman ONCE (loading is expensive).
     uroman = Uroman()
-    print("  Uroman initialized.")
+    print(" Uroman initialized.")
 
     # Quick sanity check before processing.
-    print("  Sanity check:")
+    print(" Sanity check:")
     for w in ['ទៅ', 'ខ្ញុំ', 'កម្ពុជា']:
-        print(f"    {w}  ->  {romanize_khmer(w, uroman)}")
+        print(f" {w} -> {romanize_khmer(w, uroman)}")
 
     wf_path = cfg["paths"]["word_freq_csv"]
     if not os.path.exists(wf_path):
-        print(f"  [skip] {subset_id}: word_frequency file not found ({wf_path})")
+        print(f" [skip] {subset_id}: word_frequency file not found ({wf_path})")
         return
 
     rows = read_csv_rows(wf_path)
-    print(f"  Romanizing {subset_id} ({len(rows):,} words)...")
+    print(f" Romanizing {subset_id} ({len(rows):,} words)...")
 
     out_path = os.path.join(analysis_dir, f"uroman_{subset_id}.csv")
     out_rows = ({
@@ -394,22 +395,22 @@ def romanize_words(cfg: dict[str, Any]) -> None:
         'latin': romanize_khmer(row['word'], uroman),
     } for row in rows)
     write_dict_csv(out_path, ['no', 'word', 'latin'], out_rows)
-    print(f"     -> {out_path}")
+    print(f" -> {out_path}")
 
 
 # ===========================================================================
-# Phase 6 -- G2P via KhmerPhonemizer + Lexicon merge (Cell 7)
+# Phase 6 -- G2P via KhmerPhonemizer + Lexicon merge ()
 # ===========================================================================
 
 # -- ASPIRATION RESTORATION (documented G2P patch) --
-# Copied verbatim from Cell 7. Maps the first Khmer grapheme of an aspirated
+# Copied verbatim from . Maps the first Khmer grapheme of an aspirated
 # consonant cluster to (expected_plain, target_aspirated) so that when
 # khmer-nlp-kcc's g2p() emits the unaspirated form we can upgrade it.
 ASPIRATED_MAP: dict[str, tuple[str, str]] = {
-    'ខ': ('k', 'kh'), 'ឃ': ('k', 'kh'),   # Velar aspirated
-    'ថ': ('t', 'th'), 'ធ': ('t', 'th'),   # Alveolar/Dental aspirated
-    'ផ': ('p', 'ph'), 'ភ': ('p', 'ph'),   # Bilabial aspirated
-    'ឆ': ('c', 'ch'), 'ឈ': ('c', 'ch'),   # Palatal aspirated
+    'ខ': ('k', 'kh'), 'ឃ': ('k', 'kh'), # Velar aspirated
+    'ថ': ('t', 'th'), 'ធ': ('t', 'th'), # Alveolar/Dental aspirated
+    'ផ': ('p', 'ph'), 'ភ': ('p', 'ph'), # Bilabial aspirated
+    'ឆ': ('c', 'ch'), 'ឈ': ('c', 'ch'), # Palatal aspirated
 }
 
 
@@ -453,7 +454,7 @@ def generate_ipa(cfg: dict[str, Any]) -> None:
     try:
         from khmer_nlp import KhmerNLP
         from khmer_nlp_toolkits.text.normalize import khnormal
-    except Exception as e:  # pragma: no cover - environment guard
+    except Exception as e: # pragma: no cover - environment guard
         raise ImportError(
             "khmer-nlp-kcc and khmer_nlp_toolkits are required for IPA "
             "generation. Install with: pip install khmer-nlp-kcc khmer_nlp_toolkits"
@@ -467,16 +468,16 @@ def generate_ipa(cfg: dict[str, Any]) -> None:
 
     wf_path = cfg["paths"]["word_freq_csv"]
     if not os.path.exists(wf_path):
-        print(f"  [skip] {subset_id}: word_frequency file not found ({wf_path})")
+        print(f" [skip] {subset_id}: word_frequency file not found ({wf_path})")
         return
 
     rows = read_csv_rows(wf_path)
-    print(f"  Generating IPA for {subset_id} ({len(rows):,} unique words)...")
+    print(f" Generating IPA for {subset_id} ({len(rows):,} unique words)...")
 
     out_path = cfg["paths"]["ipa_csv"]
     ipa_fields = ['NO', 'word', 'frequency', 'ipa_tokens', 'ipa_string']
     out_rows: list[dict[str, Any]] = []
-    for row in tqdm(rows, desc=f"  {subset_id}", leave=False):
+    for row in tqdm(rows, desc=f" {subset_id}", leave=False):
         word = khnormal(row.get('word', ''))
         try:
             raw_phonemes = nlp.g2p(word)
@@ -494,10 +495,10 @@ def generate_ipa(cfg: dict[str, Any]) -> None:
             'ipa_string': ipa_string,
         })
     write_dict_csv(out_path, ipa_fields, out_rows)
-    print(f"     -> {out_path}")
+    print(f" -> {out_path}")
 
     # Sample verification on the configured subset (original printed first
-    # 10 words of S4_19h; per-subset mode prints for whichever subset ran).
+    # 10 words of S4; per-subset mode prints for whichever subset ran).
     print(f"\n{'=' * 70}")
     print(f"Sample IPA - first 10 words of {subset_id}")
     print(f"{'=' * 70}")
@@ -510,8 +511,8 @@ def generate_ipa(cfg: dict[str, Any]) -> None:
 def merge_lexicon(cfg: dict[str, Any]) -> None:
     """Combine ipa_<subset>.csv + uroman_<subset>.csv into lexicon_<subset>.csv.
 
-    This is the lexicon-merge sub-step embedded in Cell 7 of the original
-    notebook. The output is the thesis-appendix format with columns
+    This is the lexicon-merge sub-step embedded in  of the original
+    script. The output is the thesis-appendix format with columns
     ``NO, word, frequency, ipa_tokens, ipa_string, latin``.
 
     Requires Phase 5 (uroman) to have run for the same subset; if the
@@ -524,21 +525,21 @@ def merge_lexicon(cfg: dict[str, Any]) -> None:
     ipa_path = cfg["paths"]["ipa_csv"]
     uroman_path = os.path.join(analysis_dir, f"uroman_{subset_id}.csv")
 
-    # Pre-merge existence check (preserved from Cell 7's sanity print).
+    # Pre-merge existence check (preserved from 's sanity print).
     print("Checking for lexicon files:")
     for sid in SUBSET_ORDER:
         path = os.path.join(analysis_dir, f"lexicon_{sid}.csv")
         if os.path.exists(path):
             size = os.path.getsize(path)
-            print(f"  {sid}: EXISTS ({size:,} bytes)")
+            print(f" {sid}: EXISTS ({size:,} bytes)")
         else:
-            print(f"  {sid}: NOT FOUND")
+            print(f" {sid}: NOT FOUND")
 
     if not os.path.exists(ipa_path):
-        print(f"  [skip] {subset_id}: missing {os.path.basename(ipa_path)}")
+        print(f" [skip] {subset_id}: missing {os.path.basename(ipa_path)}")
         return
     if not os.path.exists(uroman_path):
-        print(f"  [skip] {subset_id}: missing {os.path.basename(uroman_path)} "
+        print(f" [skip] {subset_id}: missing {os.path.basename(uroman_path)} "
               f"(run `--phases uroman` first)")
         return
 
@@ -554,7 +555,7 @@ def merge_lexicon(cfg: dict[str, Any]) -> None:
         row['latin'] = latin_lookup.get(row['NO'], '')
         out_rows.append({k: row.get(k, '') for k in lex_fields})
     n_rows = write_dict_csv(out_path, lex_fields, out_rows)
-    print(f"  {subset_id}: {n_rows:,} rows -> {os.path.basename(out_path)}")
+    print(f" {subset_id}: {n_rows:,} rows -> {os.path.basename(out_path)}")
 
     # Sample verification.
     print(f"\n{'=' * 80}")
@@ -568,15 +569,15 @@ def merge_lexicon(cfg: dict[str, Any]) -> None:
 
 
 # ===========================================================================
-# Phase 7 -- Phoneme Frequency (Cell 8)
+# Phase 7 -- Phoneme Frequency ()
 # ===========================================================================
 
 # Tokens that are syllable/word boundary markers, not phonemes.
-# IMPORTANT (copied from Cell 8): KhmerPhonemizer outputs "." as a syllable
+# IMPORTANT (copied from ): KhmerPhonemizer outputs "." as a syllable
 # boundary marker between syllables in multi-syllable words (e.g.,
-# "kampuciə" -> "k . a m . b u c . i ə"). This is NOT a phoneme. If not
+# "kampuci" -> "k . a m . b u c . i "). This is NOT a phoneme. If not
 # filtered, "." becomes the most frequent "phoneme" in the corpus (~50k
-# occurrences in S4_19h) and silently corrupts the ranking. We skip it here.
+# occurrences in S4) and silently corrupts the ranking. We skip it here.
 # Add more here if KhmerPhonemizer emits other non-phoneme tokens in future
 # versions.
 NON_PHONEME_TOKENS = {'.', '|', '#', ''}
@@ -607,7 +608,7 @@ def compute_phoneme_frequency(cfg: dict[str, Any]) -> None:
 
     ipa_path = cfg["paths"]["ipa_csv"]
     if not os.path.exists(ipa_path):
-        print(f"  [skip] {subset_id}: ipa file not found ({ipa_path})")
+        print(f" [skip] {subset_id}: ipa file not found ({ipa_path})")
         return
 
     phoneme_counter: Counter[str] = Counter()
@@ -653,11 +654,11 @@ def compute_phoneme_frequency(cfg: dict[str, Any]) -> None:
     }
     upsert_summary_row(summary_path, _PHONEME_SUMMARY_FIELDS, 'subset', summary_row)
 
-    print(f"  {subset_id}: {total_phonemes:>10,} phonemes | {unique_phonemes:>3} unique | "
+    print(f" {subset_id}: {total_phonemes:>10,} phonemes | {unique_phonemes:>3} unique | "
           f"top='{top_phoneme}' ({top_count:,}) | "
           f"skipped {skipped_markers:,} boundary markers")
-    print(f"     -> {out_path}")
-    print(f"     -> {summary_path} (summary row upserted)")
+    print(f" -> {out_path}")
+    print(f" -> {summary_path} (summary row upserted)")
 
     # Print top 20 phonemes for the configured subset.
     print(f"\n{'=' * 60}")
@@ -675,12 +676,13 @@ def compute_phoneme_frequency(cfg: dict[str, Any]) -> None:
 # ===========================================================================
 
 def _csv_writer(fileobj, fieldnames):
-    """csv.writer that also writes the header row (DictWriter, actually).
+    """Make a csv.DictWriter that also writes the header row for you.
 
-    Tiny shim so :func:`segment_words` can call ``writeheader()`` + 
-    ``writerow({dict})`` while using :class:`csv.DictWriter` for consistent
-    quoting. NOTE: callers MUST pass a dict (not a list) to ``writerow`` --
-    see migration log Bug 4.1.
+    A small helper so callers don't have to import csv and write the header
+    themselves. Remember to pass a dict (not a list) to writerow -- DictWriter
+    reads column names from the dict's keys.
+
+    Keyword: csv.DictWriter
     """
     import csv as _csv
     return _csv.DictWriter(fileobj, fieldnames=fieldnames)
@@ -716,7 +718,7 @@ def _run_phases(cfg: dict[str, Any], phases: list[str]) -> None:
             raise ValueError(
                 f"Unknown phase '{phase}'. Valid phases: {list(_PHASE_FUNCS)}"
             )
-        print(f"\n{'=' * 70}\nPhase: {phase}  (subset={cfg['subset_id']})\n{'=' * 70}")
+        print(f"\n{'=' * 70}\nPhase: {phase} (subset={cfg['subset_id']})\n{'=' * 70}")
         func(cfg)
 
 

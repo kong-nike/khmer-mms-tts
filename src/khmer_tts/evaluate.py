@@ -1,236 +1,167 @@
-"""Mel Cepstral Distortion (MCD) evaluation.
+"""Load and merge YAML configs in three layers.
 
-Synthesises the shared test set with the exported model, writes per-utterance
-ground-truth + synthesised wavs into
-``mcd_eval_dir(step)/{ground_truth,synthesized}/``, then runs
-:class:`pymcd.mcd.Calculate_MCD` (DTW mode) over each pair and reports
-mean / median / std MCD in dB.
+Configs are YAML, merged last-writer-wins:
 
-This preserves the methodology from the original Colab MCD cell:
+    base.yaml (committed, shared defaults -- no machine-specific paths)
+        overridden by
+    local.yaml (git-ignored, machine-specific -- the 5 storage roots go here)
+        overridden by
+    sN_*.yaml (committed, per-subset -- subset_id + experiment knobs)
 
-* 16 kHz mono wavs (``librosa.load`` at ``sr=cfg["sample_rate"]`` for ground
-  truth -- the notebook hard-coded 16000; we use the config value which is
-  16000 by default).
-* Identical filenames across ``ground_truth/`` and ``synthesized/``
-  (``utt_NNNN.wav``), so the MCD pairing is filename-driven.
-* ``Calculate_MCD(MCD_mode="dtw")`` instantiated once and reused per pair.
-* Per-utterance ``try/except`` so one bad synthesis does not abort the run.
-* NO peak normalization of synthesized audio. The original Colab cell wrote
-  raw pipeline output; normalizing synth while leaving ground truth at its
-  natural level inflates DTW-MCD by ~2x (migration log Bug 4.4). Do NOT
-  re-add normalization without updating both sides of the pair.
+This split lets the same git repo run on different machines without editing
+tracked files. base.yaml and sN_*.yaml are shared and committed; local.yaml
+is per-machine and git-ignored. Copy configs/local.yaml.example to
+configs/local.yaml on each machine and fill in your paths.
 
-Additions vs. the notebook:
+Derived paths (subsets_dir, train_csv, output_dir, model_dir, ...) are not
+stored in YAML -- they are computed from the five storage roots (raw_corpus,
+processed_dir, project_root, repo_dir, work_dir) by paths.resolve_paths.
+This keeps one source of truth: change a root and every derived path follows.
 
-* The notebook only printed the mean; we also emit median and std (cheap to
-  compute, and std is the diagnostic for "is one or two utterances dragging
-  the mean around").
-* The notebook sampled 20 rows with ``random_state=42``; that was
-  unrepresentative (migration log Bug 4.2) and is removed. The default is now
-  the FULL shared test set; use ``--limit N`` for a quick smoke test.
-* Device selection is explicit (GPU when available) to avoid the silent CPU
-  fallback seen on Lightning (migration log Bug 4.3).
+~ and ${ENV_VAR} are expanded in the five storage roots, so you can also use
+env vars instead of (or alongside) local.yaml if you prefer.
+
+Usage:
+
+    from khmer_tts.config import load_config
+    cfg = load_config("configs/s4.yaml")
+    # cfg is a plain dict; derived paths are under cfg["paths"]
 """
 
 from __future__ import annotations
 
 import argparse
-import glob
+import copy
 import os
+from pathlib import Path
 from typing import Any
 
-import librosa
-import numpy as np
-import pandas as pd
-import soundfile as sf
-import torch
-from transformers import pipeline
+import yaml
 
-from khmer_tts.config import add_config_arg, load_config
-from khmer_tts.paths import ensure_dirs
+from .paths import resolve_paths
+
+# Directory holding the shipped base + subset configs.
+_CONFIGS_DIR = Path(__file__).resolve().parent.parent.parent / "configs"
+
+# Keys that must be present after merging. Fails fast with a clear message
+# rather than a KeyError 4 hours into training.
+_REQUIRED_KEYS = (
+    "subset_id",
+    "raw_corpus",
+    "processed_dir",
+    "project_root",
+    "repo_dir",
+    "work_dir",
+    "batch_size",
+    "precision",
+    "max_steps",
+    "learning_rate",
+)
 
 
-def _select_device() -> int:
-    """Pick the device for the synthesis pipeline.
-
-    Returns 0 (first GPU) if CUDA is available, else -1 (CPU). Making this
-    explicit avoids the silent CPU fallback that killed a 592-utterance eval
-    run on Lightning when the pipeline defaulted to CPU despite a T4 being
-    present (migration log Bug 4.3).
+def _deep_merge(base: dict, override: dict) -> dict:
+    """Shallow-with-override merge. Top-level keys in ``override`` replace
+    those in ``base``; we do not recurse because every config key is a
+    scalar. Kept as a separate function in case nested keys are added later.
     """
-    if torch.cuda.is_available():
-        print(f"CUDA available: {torch.cuda.get_device_name(0)} -- using GPU (device=0)")
-        return 0
-    print("WARNING: CUDA not available -- using CPU (device=-1). Eval will be slow.")
-    return -1
+    out = copy.deepcopy(base)
+    out.update(override)
+    return out
 
 
-def _load_exported_pipeline(export_dir: str, device: int):
-    """Load the exported model as a ``text-to-speech`` pipeline.
+def _load_yaml(path: str | Path) -> dict[str, Any]:
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Config file not found: {path}")
+    with path.open("r", encoding="utf-8") as f:
+        data = yaml.safe_load(f) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"Config {path} did not parse to a mapping (got {type(data)}).")
+    return data
 
-    Using the pipeline (rather than raw ``VitsModel.from_pretrained``) mirrors
-    the notebook's MCD cell exactly. The pipeline returns a dict with
-    ``"audio"`` and ``"sampling_rate"`` keys.
 
-    ``device`` is passed explicitly (0 for GPU, -1 for CPU) to avoid the
-    silent CPU fallback seen on Lightning (migration log Bug 4.3).
+def load_config(config_path: str | Path) -> dict[str, Any]:
+    """Load a subset config, merge over base.yaml, compute derived paths.
+
+    The subset file may be an absolute path or a bare name like ``s4``;
+    in the latter case it is resolved against the packaged ``configs/`` dir.
     """
-    print(f"Loading exported model from {export_dir} (device={device}) ...")
-    synthesiser = pipeline("text-to-speech", model=export_dir, device=device)
-    print("Model loaded.")
-    return synthesiser
+    config_path = Path(config_path)
+    # Allow ``--config s4`` as shorthand.
+    if not config_path.suffix and not config_path.is_absolute():
+        candidate = _CONFIGS_DIR / f"{config_path}.yaml"
+        if candidate.is_file():
+            config_path = candidate
+        else:
+            # Maybe they passed the subset_id directly.
+            candidate = _CONFIGS_DIR / f"{config_path}"
+            if candidate.is_file():
+                config_path = candidate
 
+    subset_cfg = _load_yaml(config_path)
+    base_path = _CONFIGS_DIR / "base.yaml"
+    base_cfg = _load_yaml(base_path) if base_path.is_file() else {}
 
-def calculate_mcd(
-    cfg: dict[str, Any],
-    step: int,
-    limit: int = 0,
-) -> dict[str, float | int | None]:
-    """Synthesise the shared test set and compute MCD against ground truth.
+    # Machine-specific override (git-ignored). This is what lets the same repo
+    # run on a laptop and on Lightning AI without editing tracked files: put
+    # the 5 storage roots here. See configs/local.yaml.example.
+    local_path = _CONFIGS_DIR / "local.yaml"
+    local_cfg = _load_yaml(local_path) if local_path.is_file() else {}
 
-    Returns a dict with ``mean``, ``median``, ``std``, ``count`` (count is
-    the number of utterance pairs that produced a valid MCD value).
+    # Merge order: base <- local <- subset. Last writer wins (shallow override).
+    cfg = _deep_merge(base_cfg, local_cfg)
+    cfg = _deep_merge(cfg, subset_cfg)
 
-    ``limit`` > 0 caps the number of test utterances (for smoke tests);
-    ``limit`` == 0 (default) evaluates the FULL shared test set. The original
-    notebook hardcoded a 20-row sample, which was unrepresentative (migration
-    log Bug 4.2); the default is now the complete set.
-    """
-    export_dir = cfg["paths"]["final_model_dir"](step)
-    eval_dir = cfg["paths"]["mcd_eval_dir"](step)
-    gt_dir = os.path.join(eval_dir, "ground_truth")
-    syn_dir = os.path.join(eval_dir, "synthesized")
-    ensure_dirs(gt_dir, syn_dir)
+    # Record which config files were loaded, so a run can be traced back.
+    cfg["_config_path"] = str(config_path)
+    cfg["_base_config_path"] = str(base_path)
+    cfg["_local_config_path"] = str(local_path) if local_path.is_file() else None
 
-    test_csv = cfg["paths"]["test_csv"]
-    sample_rate = cfg["sample_rate"]
-
-    # --- load exported model (explicit device -- Bug 4.3) ---
-    device = _select_device()
-    synthesiser = _load_exported_pipeline(export_dir, device)
-
-    # --- load test set (full set by default -- Bug 4.2 removed the 20-cap) ---
-    print(f"Reading {test_csv} ...")
-    test_df = pd.read_csv(test_csv)
-    total_in_csv = len(test_df)
-    if limit and limit > 0 and len(test_df) > limit:
-        test_df = test_df.sample(n=limit, random_state=42).reset_index(drop=True)
-        print(f"   --limit={limit}: sampled {len(test_df)} of {total_in_csv} utterances.")
-    test_df["normalized_text"] = test_df["normalized_text"].fillna("").astype(str)
-    print(f"   {len(test_df)} utterances will be evaluated.")
-
-    # --- synthesise + write GT + synth wavs ---
-    for i, row in test_df.iterrows():
-        fname = f"utt_{i:04d}.wav"
-        text = row["normalized_text"]
-        audio_path = row.get("audio_path", "")
-
-        # Ground truth (resampled to cfg["sample_rate"], mono via librosa.load)
-        try:
-            gt_audio, _ = librosa.load(audio_path, sr=sample_rate)
-            sf.write(os.path.join(gt_dir, fname), gt_audio, sample_rate)
-        except Exception as e:
-            print(f"  SKIP GT load failed for {fname} ({audio_path}): {e}")
-            continue
-
-        # Synthesised
-        try:
-            speech = synthesiser(text)
-            audio = speech["audio"]
-            # The pipeline may return shape (1, N) or (N,); collapse to 1-D.
-            if audio.ndim == 2:
-                audio = audio[0]
-            if not np.isfinite(audio).all():
-                print(f"  SKIP {fname}: NaN in synthesis, skipping")
-                continue
-            # DO NOT peak-normalize. The original Colab MCD cell wrote raw
-            # synthesized audio; normalizing synth while leaving ground truth
-            # at its natural level introduces a systematic energy mismatch
-            # that inflates DTW-MCD by ~2x (migration log Bug 4.4).
-            # Confirmed empirically: S1 with normalization -> 10.41 dB;
-            # S1 without normalization -> 5.075 dB (matches Colab S4: 4.72).
-            syn_rate = int(speech.get("sampling_rate", sample_rate))
-            sf.write(os.path.join(syn_dir, fname), audio, syn_rate)
-        except Exception as e:
-            # Keep the per-utterance skip pattern from the notebook.
-            print(f"  SKIP {fname}: synthesis error: {e}")
-            continue
-
-    # --- MCD calculation (DTW mode) ---
-    # Imported lazily so the rest of the module imports cleanly without pymcd.
-    from pymcd.mcd import Calculate_MCD
-
-    mcd_toolbox = Calculate_MCD(MCD_mode="dtw")
-    gt_files = sorted(glob.glob(os.path.join(gt_dir, "*.wav")))
-    if not gt_files:
-        print(f"No WAV files in {gt_dir}")
-        return {"mean": None, "median": None, "std": None, "count": 0}
-
-    per_utt_mcds: list[float] = []
-    for gt_path in gt_files:
-        fname = os.path.basename(gt_path)
-        synth_path = os.path.join(syn_dir, fname)
-        if not os.path.exists(synth_path):
-            print(f"  {fname}: no matching synthesized file, skipped")
-            continue
-        try:
-            mcd_value = mcd_toolbox.calculate_mcd(gt_path, synth_path)
-            per_utt_mcds.append(float(mcd_value))
-            print(f"  {fname}: MCD = {mcd_value:.2f} dB")
-        except Exception as e:
-            # Per-utterance skip: one bad pair must not abort the whole eval.
-            print(f"  {fname}: ERROR - {e}")
-
-    if not per_utt_mcds:
-        print("\n>> No valid MCD pairs computed.")
-        return {"mean": None, "median": None, "std": None, "count": 0}
-
-    arr = np.asarray(per_utt_mcds)
-    summary: dict[str, float | int | None] = {
-        "mean": float(arr.mean()),
-        "median": float(np.median(arr)),
-        "std": float(arr.std()),
-        "count": int(arr.size),
-    }
-    print("\n" + "=" * 60)
-    print(f">> {cfg['subset_id']} step={step} MCD (pymcd, DTW mode):")
-    print(f"   mean   = {summary['mean']:.3f} dB")
-    print(f"   median = {summary['median']:.3f} dB")
-    print(f"   std    = {summary['std']:.3f} dB")
-    print(f"   count  = {summary['count']}")
-    print("=" * 60)
-    return summary
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description=(
-            "Compute Mel Cepstral Distortion of an exported model on the "
-            "shared test set (DTW mode)."
+    # Validate required keys.
+    missing = [k for k in _REQUIRED_KEYS if k not in cfg]
+    if missing:
+        # The storage roots are the most likely missing keys -- they live in
+        # local.yaml, not base.yaml. Give a targeted message.
+        root_keys = {"raw_corpus", "processed_dir", "project_root", "repo_dir", "work_dir"}
+        if root_keys & set(missing):
+            raise KeyError(
+                f"Config missing storage roots: {sorted(root_keys & set(missing))}.\n"
+                f"These belong in configs/local.yaml (git-ignored, per-machine).\n"
+                f"Fix: copy configs/local.yaml.example -> configs/local.yaml "
+                f"and fill in your paths.\n"
+                f" cp configs/local.yaml.example configs/local.yaml\n"
+                f" $EDITOR configs/local.yaml"
+            )
+        raise KeyError(
+            f"Config missing required keys: {missing}. "
+            f"Check {config_path} and {base_path}."
         )
-    )
-    add_config_arg(parser)
+
+    # Expand ~ and ${ENV_VAR} in storage roots so the same config works
+    # across machines without edits.
+    for key in ("raw_corpus", "processed_dir", "project_root", "repo_dir", "work_dir"):
+        if key in cfg and isinstance(cfg[key], str):
+            cfg[key] = os.path.expandvars(os.path.expanduser(cfg[key]))
+
+    # Compute derived paths once, attach under cfg["paths"].
+    cfg["paths"] = resolve_paths(cfg)
+
+    return cfg
+
+
+def add_config_arg(parser: argparse.ArgumentParser) -> None:
+    """Register the ``--config`` argument on a subcommand's parser.
+
+    Centralised so every stage accepts the same flag and help text.
+    """
     parser.add_argument(
-        "--step",
-        type=int,
+        "--config",
         required=True,
-        help="Exported checkpoint step to evaluate.",
-    )
-    parser.add_argument(
-        "--limit",
-        type=int,
-        default=0,
         help=(
-            "Cap the number of test utterances (for smoke tests). "
-            "0 = evaluate the FULL shared test set (default)."
+            "Path to a subset config (configs/s4.yaml) or a bare subset "
+            "name (s4). Merged over configs/base.yaml."
         ),
     )
-    args = parser.parse_args()
-
-    cfg = load_config(args.config)
-    calculate_mcd(cfg, args.step, limit=args.limit)
 
 
-if __name__ == "__main__":
-    main()
-    
+__all__ = ["load_config", "add_config_arg"]

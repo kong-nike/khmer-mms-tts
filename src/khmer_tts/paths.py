@@ -1,19 +1,20 @@
-"""Derived path computation.
+"""Derive every path in the project from five storage roots.
 
-All paths in this project derive from five storage roots declared in the
-config:
+Instead of hardcoding paths all over the codebase, each module reads from
+the config and this module turns those roots into the full set of paths the
+pipeline needs (subsets, checkpoints, exported models, eval outputs, ...).
+Change the five roots in the config and every derived path follows. This
+keeps the code portable across machines without source edits.
 
-    raw_corpus     - immutable source audio + transcripts (read-only)
-    processed_dir  - manifests, subsets, analysis artefacts (read/write)
-    project_root   - checkpoints, exported models, eval outputs (read/write)
-    repo_dir       - upstream finetune-hf-vits clone (read/write)
-    work_dir       - local scratch: HF dataset cache, training json (read/write)
+The five roots (set in configs/local.yaml):
 
-Nothing in the codebase hardcodes ``/content/drive/MyDrive`` or
-``/content/finetune-hf-vits``. To migrate Colab -> Lightning AI, you only
-edit those five keys in ``configs/base.yaml``; every derived path follows.
+    raw_corpus - source audio + transcripts (read-only)
+    processed_dir - manifests, subsets, analysis CSVs (read/write)
+    project_root - checkpoints, exported models, eval outputs (read/write)
+    repo_dir - upstream finetune-hf-vits clone (read/write)
+    work_dir - local scratch: HF dataset cache, training json (read/write)
 
-The directory layout (shared by data_khmer.py and khmer_finetune.py) is::
+Directory layout produced by the pipeline:
 
     {processed_dir}/
         unified_manifest.csv
@@ -25,15 +26,15 @@ The directory layout (shared by data_khmer.py and khmer_finetune.py) is::
         subsets/
             shared_val.csv
             shared_test.csv
-            subset_S1_5h.csv
-            subset_S2_10h.csv
-            subset_S3_15h.csv
-            subset_S4_19h.csv
+            subset_S1.csv # 4 cumulative data-scale subsets
+            subset_S2.csv # S2 includes everything in S1, etc.
+            subset_S3.csv
+            subset_S4.csv
 
     {project_root}/
-        models/mms-khm-train/           # converted base model
-        checkpoints/vits-female_<sid>/  # training checkpoints
-        final_model/vits-female_<sid>_<step>/   # exported inference model
+        models/mms-khm-train/ # converted base model
+        checkpoints/vits-female_<sid>/ # training checkpoints
+        final_model/vits-female_<sid>_<step>/ # exported inference model
         mcd_eval_<sid>_<step>/{ground_truth,synthesized}/
 """
 

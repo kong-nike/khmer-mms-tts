@@ -1,20 +1,31 @@
 # ============================================================================
-# local.yaml.example -- TEMPLATE. Copy this file to local.yaml on EACH machine
-# and fill in the paths. local.yaml is git-ignored, so it never gets pushed.
+# local.yaml.example -- TEMPLATE
 # ----------------------------------------------------------------------------
-# This is the ONLY file you edit to make the repo run on your machine.
+# Copy this file to local.yaml on each machine and fill in the paths.
+# local.yaml is git-ignored, so it never gets pushed -- each machine has its
+# own. This is the only file you edit to make the repo run on your machine;
 # base.yaml (shared defaults) and sN_*.yaml (per-subset) stay generic and
-# committed -- they never contain machine-specific paths.
+# committed, and never contain machine-specific paths.
 # ============================================================================
 
-# --- Pick ONE block below and delete the other. ---
+# --- Pick ONE block below and delete (or comment out) the others. ---
 
-# ===== LAPTOP (local dev, venv) =====
-raw_corpus:    /home/YOUR_USERNAME/data/sabay-corpus/Female
-processed_dir: /home/YOUR_USERNAME/data/processed/Female
-project_root:  /home/YOUR_USERNAME/khmer-tts-out
-repo_dir:      /home/YOUR_USERNAME/khmer-mms-tts/finetune-hf-vits
-work_dir:      /home/YOUR_USERNAME/khmer-tts-out/work
+# ===== WINDOWS LAPTOP (PowerShell) =====
+# Use forward slashes in YAML even on Windows -- Python handles them fine and
+# they avoid backslash-escape issues. Keep the repo out of OneDrive (cloud
+# sync corrupts venvs and checkpoints); use C:/dev/ or a similar local path.
+raw_corpus:    C:/dev/data/sabay-corpus/Female
+processed_dir: C:/dev/data/processed/Female
+project_root:  C:/dev/khmer-tts-out
+repo_dir:      C:/dev/khmer-mms-tts/finetune-hf-vits
+work_dir:      C:/dev/khmer-tts-out/work
+
+# ===== MAC / LINUX LAPTOP =====
+# raw_corpus:    /home/YOUR_USERNAME/data/sabay-corpus/Female
+# processed_dir: /home/YOUR_USERNAME/data/processed/Female
+# project_root:  /home/YOUR_USERNAME/khmer-tts-out
+# repo_dir:      /home/YOUR_USERNAME/khmer-mms-tts/finetune-hf-vits
+# work_dir:      /home/YOUR_USERNAME/khmer-tts-out/work
 
 # ===== LIGHTNING AI STUDIO =====
 # raw_corpus:    /teamspace/datasets/sabay-corpus/Female
@@ -23,11 +34,14 @@ work_dir:      /home/YOUR_USERNAME/khmer-tts-out/work
 # repo_dir:      /teamspace/studios/this-studio/finetune-hf-vits
 # work_dir:      /teamspace/studios/this-studio/work
 
-# ===== COLAB (legacy, if you still use it) =====
+# ===== GOOGLE COLAB =====
 # raw_corpus:    /content/drive/MyDrive/AI Sound Record/sabay-corpus/Female
 # processed_dir: /content/drive/MyDrive/dataset/Trainable/Female
 # project_root:  /content/drive/MyDrive/khmer-tts
 # repo_dir:      /content/finetune-hf-vits
 # work_dir:      /content
 
-
+# --- Optional machine-specific overrides (uncomment to change defaults) ---
+# batch_size: 8          # smaller if your GPU has less than 16 GB VRAM
+# precision: fp16        # fp16 | bf16 (bf16 needs Ampere or newer: A100, RTX 30xx+)
+# max_steps: 50000       # shorter run for laptop dev

@@ -1,5 +1,5 @@
 # ============================================================================
-# base.yaml -- shared defaults for all subset runs (S1_5h .. S4_19h)
+# base.yaml -- shared defaults for all subset runs (S1 .. S4)
 # ----------------------------------------------------------------------------
 # This file is COMMITTED to git and shared across all machines (laptop +
 # Lightning). It must NOT contain machine-specific paths.
@@ -11,11 +11,11 @@
 # ============================================================================
 
 # --- Subset (overridden per-file) ---
-subset_id: S4_19h
+subset_id: S4
 
 # --- Storage roots: set these in configs/local.yaml (git-ignored) ------------
 # Do NOT set them here. If they're missing, load_config() will tell you to
-# create local.yaml. Example values for laptop / Lightning / Colab are in
+# create local.yaml. Example values for laptop / hosted GPU / Colab are in
 # configs/local.yaml.example.
 
 # --- Upstream repo pin -------------------------------------------------------
@@ -26,14 +26,14 @@ upstream_url: https://github.com/ylacombe/finetune-hf-vits.git
 
 # --- Training hyperparameters ------------------------------------------------
 batch_size: 16
-precision: fp16         
+precision: fp16 # fp16 | bf16 (bf16 recommended on A100)
 max_steps: 100000
 learning_rate: 2.0e-5
 warmup_ratio: 0.01
 lr_scheduler_type: cosine
 eval_steps: 2000
 save_steps: 2000
-save_total_limit: 100    # keep ALL checkpoints (~45GB); storage is cheap, re-runs aren't
+save_total_limit: 100 # keep ALL checkpoints (~45GB); storage is cheap, re-runs aren't
 logging_steps: 25
 seed: 42
 per_device_eval_batch_size: 4

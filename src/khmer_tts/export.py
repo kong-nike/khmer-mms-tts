@@ -12,8 +12,8 @@ directory that:
   ``pipeline("text-to-speech", ...)``.
 
 The :func:`fold_weight_norm` function (and the precise slicing offsets
-``k[:-9]`` / ``k[:-7]``) is preserved verbatim from the original Colab
-notebook -- an earlier version used ``k[:-8]`` which left a trailing dot in
+``k[:-9]`` / ``k[:-7]``) is preserved verbatim from the original 
+script -- an earlier version used ``k[:-8]`` which left a trailing dot in
 key names and silently broke the subsequent ``load_state_dict``.
 """
 
@@ -50,10 +50,10 @@ def fold_weight_norm(state_dict: dict, model_state_dict: dict) -> dict:
         if "discriminator" in k:
             continue
         if k.endswith(".weight_g"):
-            # ".weight_g" is 9 chars — strip 9, not 8
+            # ".weight_g" is 9 chars strip 9, not 8
             groups.setdefault(k[:-9], {})["g"] = v
         elif k.endswith(".weight_v"):
-            # ".weight_v" is 9 chars — strip 9, not 8
+            # ".weight_v" is 9 chars strip 9, not 8
             groups.setdefault(k[:-9], {})["v"] = v
         else:
             out[k] = v
@@ -64,13 +64,13 @@ def fold_weight_norm(state_dict: dict, model_state_dict: dict) -> dict:
         if k in out:
             continue
         if k.endswith(".weight"):
-            base = k[:-7]  # ".weight" is 7 chars
+            base = k[:-7] # ".weight" is 7 chars
             if base in groups and "g" in groups[base] and "v" in groups[base]:
                 g, v = groups[base]["g"], groups[base]["v"]
                 v_norm = torch.norm(v, dim=list(range(1, v.dim())), keepdim=True)
                 out[k] = v * (g / v_norm)
                 folded_count += 1
-    print(f"   Folded {folded_count} weight_norm layers")
+    print(f" Folded {folded_count} weight_norm layers")
     return out
 
 
@@ -90,14 +90,14 @@ def export_model(cfg: dict[str, Any], step: int) -> str:
     ensure_dirs(export_dir)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"🖥️  Device: {device}")
+    print(f" Device: {device}")
 
     # --- load architecture ---
-    print("⏳ Loading model architecture...")
+    print(" Loading model architecture...")
     model = VitsModel.from_pretrained(base_model_id).to(device)
 
     # --- load checkpoint weights (safetensors preferred, fall back to .bin) ---
-    print(f"⏳ Loading checkpoint {step}...")
+    print(f" Loading checkpoint {step}...")
     weights_path = os.path.join(ckpt_path, "model.safetensors")
     if not os.path.exists(weights_path):
         weights_path = os.path.join(ckpt_path, "pytorch_model.bin")
@@ -106,7 +106,7 @@ def export_model(cfg: dict[str, Any], step: int) -> str:
         if weights_path.endswith(".safetensors")
         else torch.load(weights_path, map_location="cpu")
     )
-    print(f"   Raw checkpoint: {len(sd)} keys")
+    print(f" Raw checkpoint: {len(sd)} keys")
 
     # --- fold weight_norm (drops discriminator at the same time) ---
     sd = fold_weight_norm(sd, model.state_dict())
@@ -115,22 +115,22 @@ def export_model(cfg: dict[str, Any], step: int) -> str:
     missing, unexpected = model.load_state_dict(sd, strict=False)
     real_missing = [k for k in missing if "discriminator" not in k]
     if real_missing:
-        print(f"   ⚠️  {len(real_missing)} STILL missing:")
+        print(f" {len(real_missing)} STILL missing:")
         for k in real_missing[:10]:
-            print(f"      {k}")
+            print(f" {k}")
     else:
-        print("   ✅ All keys loaded — 0 missing")
+        print(" All keys loaded 0 missing")
 
     model.eval()
 
     # --- save clean model + tokenizer together ---
-    print(f"💾 Saving clean exported model to {export_dir} ...")
+    print(f" Saving clean exported model to {export_dir} ...")
     model.save_pretrained(export_dir)
 
     tokenizer = VitsTokenizer.from_pretrained(base_model_id)
     tokenizer.save_pretrained(export_dir)
 
-    print("✅ Export complete.")
+    print(" Export complete.")
     return export_dir
 
 

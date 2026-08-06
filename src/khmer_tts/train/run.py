@@ -5,7 +5,7 @@ This module is the ``make train`` stage. It:
 1. Runs a lightweight pre-flight: asserts the repo dir, MAS ``.so``, base
    model ``model.safetensors`` and ``local_train`` HF dataset all exist. If
    ``local_train`` is missing, :func:`build_hf.build_datasets` is called
-   automatically (idempotent -- matches the original notebook flow). If
+   automatically (idempotent -- matches the upstream pipeline flow). If
    repo/MAS/model are missing, it prints guidance to run ``make env`` first
    and exits.
 
@@ -17,7 +17,7 @@ This module is the ``make train`` stage. It:
    ``.pt`` was the bug that caused an unwanted fresh restart after a
    disconnect.
 
-3. Builds the training config dict (Cell 9 of the original notebook) and
+3. Builds the training config dict (the upstream training script) and
    writes it to ``cfg["paths"]["train_config_json"]``.
 
 4. Launches ``accelerate launch --num_processes 1 --mixed_precision <prec>
@@ -26,14 +26,14 @@ This module is the ``make train`` stage. It:
 
 CLI::
 
-    python -m khmer_tts.train.run --config s4_19h
+    python -m khmer_tts.train.run --config s4
 
 This module does **not** re-run environment setup. It assumes ``make env``
 was already run.
 
 GPU-specific batch/precision branching
 --------------------------------------
-The original notebook auto-detected A100 vs non-A100 at runtime::
+The original script auto-detected A100 vs non-A100 at runtime::
 
     gpu_name = torch.cuda.get_device_name(0)
     if "A100" in gpu_name:
@@ -52,12 +52,12 @@ LOSS BALANCE NOTES (read before touching weight_* values)
 ----------------------------------------------------------------------------
 VITS trains as a GAN with five loss terms on different numeric scales:
 
-    mel_loss    (w=35)  L1 on mel-spectrogram. Raw ~10-40. Most stable signal.
-    kl_loss     (w=1.5) KL divergence. Raw ~1-5. Prevents posterior collapse.
-    duration    (w=1)   MAE on phoneme durations vs MAS. Raw ~1-3.
-    disc_loss   (w=3)   discriminator real/fake. Raw ~1-3.
-    gen_loss    (w=1)   generator "fool disc". Raw ~3-10.
-    fmaps       (w=1)   feature-matching L1. Raw ~5-15. Stabilizes GAN.
+    mel_loss (w=35) L1 on mel-spectrogram. Raw ~10-40. Most stable signal.
+    kl_loss (w=1.5) KL divergence. Raw ~1-5. Prevents posterior collapse.
+    duration (w=1) MAE on phoneme durations vs MAS. Raw ~1-3.
+    disc_loss (w=3) discriminator real/fake. Raw ~1-3.
+    gen_loss (w=1) generator "fool disc". Raw ~3-10.
+    fmaps (w=1) feature-matching L1. Raw ~5-15. Stabilizes GAN.
 
 MODE COLLAPSE RED FLAGS (watch in TensorBoard):
     1. gen_loss -> 0, disc_loss spikes: generator winning -> buzzy audio.
@@ -70,7 +70,7 @@ Healthy: mel drops 25->12, KL steady 1-5, disc+gen OSCILLATE (not decrease).
 Best checkpoint is usually 60k-90k, not 100k. Trust eval, not final step.
 ----------------------------------------------------------------------------
 
-Notes on the non-obvious config choices (carried from Cell 9 of the notebook):
+Notes on the non-obvious config choices (carried from the upstream training script):
 
 * ``learning_rate=2e-5``: upstream's recipe. 2e-4 collapses the GAN ~25k.
 * ``save_total_limit=100``: keep ALL checkpoints (you have 2TB storage). This
@@ -110,7 +110,7 @@ def preflight(cfg: dict[str, Any]) -> bool:
     """Lightweight pre-flight. Returns True if training can proceed.
 
     * If ``local_train`` is missing, builds it automatically (idempotent --
-      matches the original notebook flow).
+      matches the upstream pipeline flow).
     * If repo / MAS / base-model are missing, prints guidance to run
       ``make env`` first and returns False.
     """
@@ -122,20 +122,20 @@ def preflight(cfg: dict[str, Any]) -> bool:
         os.path.join(repo_dir, "run_vits_finetuning.py")
     ):
         print(f"[MISSING] Upstream repo not found: {repo_dir}")
-        print("         Run `make env` first.")
+        print(" Run `make env` first.")
         return False
     if not _mas_compiled(repo_dir):
         print(f"[MISSING] MAS .so not found under "
               f"{repo_dir}/monotonic_align/monotonic_align/")
-        print("         Run `make env` first.")
+        print(" Run `make env` first.")
         return False
     if not os.path.exists(os.path.join(model_dir, "model.safetensors")):
         print(f"[MISSING] Base model not found: {model_dir}/model.safetensors")
-        print("         Run `make env` first (convert_discriminator step).")
+        print(" Run `make env` first (convert_discriminator step).")
         return False
     if not os.path.isdir(local_train):
         print(f"[info] local_train missing: {local_train}")
-        print("       Building HF datasets automatically (idempotent)...")
+        print(" Building HF datasets automatically (idempotent)...")
         build_hf.build_datasets(cfg)
         if not os.path.isdir(local_train):
             print(f"[MISSING] local_train still missing after build: {local_train}")
@@ -182,16 +182,16 @@ def detect_resume(output_dir: str) -> str | None:
             print(f"Will resume from {ckpt} (opt+model found)")
             return cp
         else:
-            print(f"  skip {ckpt}: has_opt={has_opt} has_weights={has_weights}")
+            print(f" skip {ckpt}: has_opt={has_opt} has_weights={has_weights}")
     return None
 
 
 def build_training_config(
     cfg: dict[str, Any],
 ) -> tuple[dict[str, Any], str | None]:
-    """Build the training config dict (Cell 9) and return ``(config, resume_from)``.
+    """Build the training config dict () and return ``(config, resume_from)``.
 
-    The config dict mirrors the original notebook exactly; all knobs come from
+    The config dict mirrors the original script exactly; all knobs come from
     ``cfg`` so per-subset overrides flow through. The returned ``resume_from``
     is the absolute checkpoint path to resume from, or None for a fresh run.
     """
@@ -204,7 +204,7 @@ def build_training_config(
     # See detect_resume() for the full bug story.
     resume_from = detect_resume(output_dir)
 
-    # GPU-specific branching note: the original notebook auto-detected A100
+    # GPU-specific branching note: the upstream pipeline auto-detected A100
     # and set BATCH=64/PREC=bf16/TF32=True (else 16/fp16/False). With
     # config-driven knobs, batch_size and precision come from cfg; tf32
     # follows precision (bf16 -> True) -- see module docstring.
@@ -235,7 +235,7 @@ def build_training_config(
         "min_duration_in_seconds": cfg["min_duration_in_seconds"],
 
         "output_dir": output_dir,
-        "overwrite_output_dir": resume_from is None,  # False when resuming
+        "overwrite_output_dir": resume_from is None, # False when resuming
         "push_to_hub": False,
         "report_to": ["tensorboard"],
 
@@ -255,7 +255,7 @@ def build_training_config(
         "eval_steps": cfg["eval_steps"],
         "eval_accumulation_steps": cfg["eval_accumulation_steps"],
         "save_steps": cfg["save_steps"],
-        "save_total_limit": cfg["save_total_limit"],  # keep ALL -- 2TB storage
+        "save_total_limit": cfg["save_total_limit"], # keep ALL -- 2TB storage
         "logging_steps": cfg["logging_steps"],
         "seed": cfg["seed"],
 
@@ -347,12 +347,12 @@ def main() -> None:
 
     subset_id = cfg["subset_id"]
     print(f"\nConfig: {config_path}")
-    print(f"  subset={subset_id}  batch={cfg['batch_size']}  "
-          f"prec={cfg['precision']}  lr={config['learning_rate']}")
-    print(f"  output_dir={cfg['paths']['output_dir']}")
-    print(f"  save_total_limit={config['save_total_limit']} "
+    print(f" subset={subset_id} batch={cfg['batch_size']} "
+          f"prec={cfg['precision']} lr={config['learning_rate']}")
+    print(f" output_dir={cfg['paths']['output_dir']}")
+    print(f" save_total_limit={config['save_total_limit']} "
           f"(keeping all checkpoints)")
-    print(f"  resume_from={resume_from or 'fresh'}")
+    print(f" resume_from={resume_from or 'fresh'}")
 
     exit_code = launch_training(cfg, config_path)
     sys.exit(exit_code)

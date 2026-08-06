@@ -1,11 +1,11 @@
 """Build HuggingFace datasets on disk from the data_khmer.py CSVs.
 
-This module replaces the original notebook's raw-audio-walking dataset builder
+This module replaces the original reference raw-audio-walking dataset builder
 with a thin layer over the CSVs that :mod:`khmer_tts.dataset.prepare` already
 produced:
 
-* ``subset_<SUBSET_ID>.csv``  -> training data  (read via ``cfg["paths"]["train_csv"]``)
-* ``shared_test.csv``         -> eval data      (read via ``cfg["paths"]["test_csv"]``)
+* ``subset_<SUBSET_ID>.csv`` -> training data (read via ``cfg["paths"]["train_csv"]``)
+* ``shared_test.csv`` -> eval data (read via ``cfg["paths"]["test_csv"]``)
 
 Both CSVs have columns::
 
@@ -26,10 +26,10 @@ The eval path is exposed to the patched training script via the
 
 CLI::
 
-    python -m khmer_tts.train.build_hf --config s4_19h
+    python -m khmer_tts.train.build_hf --config s4
 
 :func:`build_datasets` is also called from :mod:`khmer_tts.train.run` when the
-train cache is missing, matching the original notebook flow.
+train cache is missing, matching the upstream pipeline flow.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ from khmer_tts.config import add_config_arg, load_config
 def csv_to_hf_dataset(csv_path: str, cache_path: str, label: str) -> None:
     """Read a data_khmer.py CSV, build a HF Dataset, save to disk.
 
-    Pipeline (preserved verbatim from the original notebook's Cell 8):
+    Pipeline (preserved verbatim from the original reference ):
 
     1. Skip if ``cache_path`` already exists (idempotent).
     2. Raise FileNotFoundError if ``csv_path`` is missing (data_khmer not run).
@@ -61,13 +61,13 @@ def csv_to_hf_dataset(csv_path: str, cache_path: str, label: str) -> None:
     10. ``save_to_disk(cache_path)``.
     """
     if os.path.exists(cache_path):
-        print(f"  [{label}] cache exists: {cache_path}")
+        print(f" [{label}] cache exists: {cache_path}")
         return
     if not os.path.exists(csv_path):
         raise FileNotFoundError(f"{csv_path} not found. Run `make prepare` first.")
 
     df = pd.read_csv(csv_path)
-    print(f"  [{label}] loaded {len(df)} rows from {csv_path}")
+    print(f" [{label}] loaded {len(df)} rows from {csv_path}")
 
     # Rename columns to what the training script expects
     df = df.rename(columns={
@@ -76,7 +76,7 @@ def csv_to_hf_dataset(csv_path: str, cache_path: str, label: str) -> None:
     })
     # Prefer normalized_text; fall back to raw_text if normalized is empty
     df["text"] = df["text"].fillna(df.get("raw_text", ""))
-    df = df[df["text"].str.len() > 0]  # drop empty-text rows
+    df = df[df["text"].str.len() > 0] # drop empty-text rows
 
     # Single-speaker dataset: all speaker_id = 0
     df["speaker_id"] = 0
@@ -105,7 +105,7 @@ def csv_to_hf_dataset(csv_path: str, cache_path: str, label: str) -> None:
         preserve_index=False,
     )
     ds.save_to_disk(cache_path)
-    print(f"  [{label}] saved {len(ds)} samples to {cache_path}")
+    print(f" [{label}] saved {len(ds)} samples to {cache_path}")
 
 
 def build_datasets(cfg: dict[str, Any]) -> None:
@@ -135,7 +135,7 @@ def build_datasets(cfg: dict[str, Any]) -> None:
         train_ds = load_from_disk(local_train)
         eval_ds = load_from_disk(local_eval)
         print(f"\nTrain: {len(train_ds)} samples")
-        print(f"Eval:  {len(eval_ds)} samples (shared across all subset runs)")
+        print(f"Eval: {len(eval_ds)} samples (shared across all subset runs)")
     except Exception as e:
         print(f"[warn] couldn't reload datasets for stats print: {e}")
 

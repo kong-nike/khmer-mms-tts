@@ -1,5 +1,5 @@
-# s1_5h -- cumulative S1_5h subset.
+# s1 -- cumulative S1 subset.
 # Inherits everything from base.yaml; only subset_id differs.
 # (max_steps can be overridden here if you want shorter runs on smaller subsets.)
-subset_id: S1_5h
+subset_id: S1
 max_steps: 30000

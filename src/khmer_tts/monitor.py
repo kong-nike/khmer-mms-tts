@@ -1,7 +1,7 @@
 """TensorBoard monitoring: parse event files, plot loss curves + LR, find the
 best checkpoint by eval loss.
 
-This is the descendant of the "RUN 2 MONITORING NOTEBOOK" Colab notebook that
+This is the descendant of the earlier monitoring script that
 was kept intentionally separate from training -- it only *reads* from the
 checkpoint dir, never writes.
 
@@ -9,20 +9,20 @@ It finds every ``events.out.tfevents.*`` file under
 ``cfg["paths"]["output_dir"]`` (recursively), merges them by step (later files
 win on duplicate steps), and produces:
 
-* ``loss_curves.png``        -- train + eval loss curves (summed + per-term:
+* ``loss_curves.png`` -- train + eval loss curves (summed + per-term:
                                 mel, kl, duration, disc, gen, fmaps) on shared
                                 axes. LR is excluded (different scale).
-* ``learning_rate.png``      -- learning-rate schedule on its own axis.
+* ``learning_rate.png`` -- learning-rate schedule on its own axis.
 * ``val_loss_breakdown.png`` -- two-panel: train-vs-val mel loss, and val KL
-                                loss. Mirrors the notebook's two-panel layout.
-* ``best_checkpoints.txt``   -- table of checkpoints ranked by
+                                loss. Mirrors the reference two-panel layout.
+* ``best_checkpoints.txt`` -- table of checkpoints ranked by
                                 ``val_loss_mel_kl`` (falls back to
                                 ``val_summed_losses`` / ``val_loss_mel`` /
                                 ``val_loss_kl`` if absent).
 
 All artefacts land under ``{project_root}/monitoring/{subset_id}/``.
 
-The ``EventAccumulator.Reload()`` pattern from the notebook is preserved
+The ``EventAccumulator.Reload()`` pattern from the reference script is preserved
 verbatim: each event-file parent directory is loaded into its own
 accumulator, reloaded, and its scalars merged into per-tag ``step -> value``
 dicts. This handles the common case where training was resumed and logs were
@@ -40,18 +40,18 @@ import matplotlib
 
 # Headless backend: no display server on the training host.
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402  (must follow matplotlib.use)
-from tensorboard.backend.event_processing.event_accumulator import (  # noqa: E402
+import matplotlib.pyplot as plt # noqa: E402 (must follow matplotlib.use)
+from tensorboard.backend.event_processing.event_accumulator import ( # noqa: E402
     EventAccumulator,
 )
 
-from khmer_tts.config import add_config_arg, load_config  # noqa: E402
-from khmer_tts.paths import ensure_dirs  # noqa: E402
+from khmer_tts.config import add_config_arg, load_config # noqa: E402
+from khmer_tts.paths import ensure_dirs # noqa: E402
 
 
 # The full set of scalar tags we care about (union of train + val + lr).
-# Kept identical to the notebook so the produced figures match what the
-# original monitoring notebook drew; the val_* tags are appended so the
+# Kept identical to the reference script so the produced figures match what the
+# earlier monitoring script drew; the val_* tags are appended so the
 # validation-loss panel has something to plot.
 _TAGS: tuple[str, ...] = (
     "train_summed_losses",
@@ -77,7 +77,7 @@ def _find_event_dirs(log_dir: str) -> list[str]:
     TensorBoard event files are named ``events.out.tfevents.*`` and may live
     in nested subfolders (the Trainer writes one per resume). We use the
     parent directory of each as the unit of EventAccumulator loading, exactly
-    as the notebook does.
+    as the reference script does.
     """
     event_files = glob.glob(
         os.path.join(log_dir, "**", "events.out.tfevents.*"), recursive=True
@@ -90,7 +90,7 @@ def load_metrics(log_dir: str) -> dict[str, dict[int, float]]:
     """Merge every event file under ``log_dir`` into ``{tag: {step: value}}``.
 
     Later event files overwrite duplicate ``(tag, step)`` entries, matching
-    the notebook's behaviour when training is resumed across multiple
+    the reference behaviour when training is resumed across multiple
     sessions.
     """
     event_dirs = _find_event_dirs(log_dir)
@@ -110,7 +110,7 @@ def load_metrics(log_dir: str) -> dict[str, dict[int, float]]:
                     # Later files overwrite dupes at the same step.
                     combined[tag][x.step] = x.value
         except Exception as e:
-            print(f"⚠️  Skipped {d}: {e}")
+            print(f" Skipped {d}: {e}")
     return combined
 
 
@@ -142,7 +142,7 @@ def plot_loss_curves(combined: dict[str, dict[int, float]], out_path: str) -> No
     plt.grid(True)
     plt.savefig(out_path, dpi=300, bbox_inches="tight")
     plt.close()
-    print(f"💾 Wrote {out_path}")
+    print(f" Wrote {out_path}")
 
 
 def plot_learning_rate(combined: dict[str, dict[int, float]], out_path: str) -> None:
@@ -160,13 +160,13 @@ def plot_learning_rate(combined: dict[str, dict[int, float]], out_path: str) -> 
     plt.grid(True)
     plt.savefig(out_path, dpi=300, bbox_inches="tight")
     plt.close()
-    print(f"💾 Wrote {out_path}")
+    print(f" Wrote {out_path}")
 
 
 def plot_val_breakdown(combined: dict[str, dict[int, float]], out_path: str) -> None:
     """Two-panel: (left) train vs val mel loss, (right) val KL loss.
 
-    Mirrors the notebook's two separate figures -- collapsed into a single
+    Mirrors the reference two separate figures -- collapsed into a single
     side-by-side image for compactness.
     """
     fig, axes = plt.subplots(1, 2, figsize=(16, 5))
@@ -199,7 +199,7 @@ def plot_val_breakdown(combined: dict[str, dict[int, float]], out_path: str) -> 
     plt.tight_layout()
     plt.savefig(out_path, dpi=300, bbox_inches="tight")
     plt.close()
-    print(f"💾 Wrote {out_path}")
+    print(f" Wrote {out_path}")
 
 
 def best_checkpoint_table(
@@ -223,12 +223,12 @@ def best_checkpoint_table(
         return msg
 
     metric = combined[rank_tag]
-    ranked = sorted(metric.items(), key=lambda kv: kv[1])  # ascending loss
+    ranked = sorted(metric.items(), key=lambda kv: kv[1]) # ascending loss
     lines = [f"Best checkpoints by {rank_tag} (lower = better):", "-" * 50]
     for rank, (step, loss) in enumerate(ranked[:20], 1):
-        marker = "  <-- BEST" if rank == 1 else ""
+        marker = " <-- BEST" if rank == 1 else ""
         lines.append(
-            f"  {rank:2d}. step={step:>7d}   {rank_tag}={loss:.6f}{marker}"
+            f" {rank:2d}. step={step:>7d} {rank_tag}={loss:.6f}{marker}"
         )
     lines.append("-" * 50)
     lines.append(f"Total eval points: {len(ranked)}")
@@ -236,7 +236,7 @@ def best_checkpoint_table(
     print(table)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(table + "\n")
-    print(f"💾 Wrote {out_path}")
+    print(f" Wrote {out_path}")
     return table
 
 
@@ -245,8 +245,8 @@ def monitor(cfg: dict[str, Any]) -> None:
     log_dir = cfg["paths"]["output_dir"]
     out_dir = os.path.join(cfg["project_root"], "monitoring", cfg["subset_id"])
     ensure_dirs(out_dir)
-    print(f"📊 Monitoring {log_dir}")
-    print(f"📁 Writing artefacts to {out_dir}")
+    print(f" Monitoring {log_dir}")
+    print(f" Writing artefacts to {out_dir}")
 
     combined = load_metrics(log_dir)
 
@@ -256,10 +256,10 @@ def monitor(cfg: dict[str, Any]) -> None:
         if metric:
             steps = sorted(metric.keys())
             print(
-                f"  {tag}: {len(steps)} unique steps, range {steps[0]} → {steps[-1]}"
+                f" {tag}: {len(steps)} unique steps, range {steps[0]} {steps[-1]}"
             )
         else:
-            print(f"  {tag}: NO DATA")
+            print(f" {tag}: NO DATA")
 
     plot_loss_curves(combined, os.path.join(out_dir, "loss_curves.png"))
     plot_learning_rate(combined, os.path.join(out_dir, "learning_rate.png"))

@@ -1,0 +1,10 @@
+# s2 -- cumulative S2 subset.
+# Inherits everything from base.yaml; only subset_id differs.
+# (max_steps can be overridden here if you want shorter runs on smaller subsets.)
+<<<<<<< HEAD:configs/s3_15h.yaml
+subset_id: S3_15h
+max_steps: 88000
+=======
+subset_id: S2
+max_steps: 60000
+>>>>>>> 7985956 (rename: drop hours suffix from subset names (S1_5h -> S1, etc.); correct S4 to ~17h):configs/s2.yaml

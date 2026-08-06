@@ -6,34 +6,34 @@ from where it left off.
 
 Pipeline (in order):
 
-    preflight(cfg)               -- print-only sanity checks (GPU, free space,
+    preflight(cfg) -- print-only sanity checks (GPU, free space,
                                      data CSVs, base model, uroman, MAS).
-                                     Never raises -- matches the notebook's
+                                     Never raises -- matches the reference
                                      [ok] / [MISSING] / [WARN] style.
-    clone_repo(cfg)              -- git clone ylacombe/finetune-hf-vits,
+    clone_repo(cfg) -- git clone ylacombe/finetune-hf-vits,
                                      install the repo's requirements.txt,
                                      optionally checkout cfg["upstream_commit"].
-    build_mas(cfg)               -- Cython build monotonic_align/monotonic_align/*.so
+    build_mas(cfg) -- Cython build monotonic_align/monotonic_align/*.so
                                      (the pure-Python fallback is ~50x slower
                                      and would dominate step time).
-    convert_discriminator(cfg)   -- run the upstream's converter that remaps
+    convert_discriminator(cfg) -- run the upstream's converter that remaps
                                      facebook/mms-tts's D_100000.pth
                                      discriminator onto the MMS generator,
                                      producing {model_dir}/model.safetensors.
                                      Run once per language; skipped if
                                      model.safetensors already exists.
-    patches.apply_all(repo_dir)  -- apply the three upstream patches
+    patches.apply_all(repo_dir) -- apply the three upstream patches
                                      (speaker_id, load_from_disk, buffer_rgba).
                                      Idempotent via git checkout of the two
                                      patched files first.
 
-The preflight block ports Cell 1 of the original Colab notebook, decoupled
+The preflight block ports  of the upstream pipeline, decoupled
 from Google Drive: the free-space check now stats ``cfg["project_root"]``
 via :func:`os.statvfs` instead of ``/content/drive``.
 
 CLI::
 
-    python -m khmer_tts.train.environment --config s4_19h
+    python -m khmer_tts.train.environment --config s4
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ from . import patches
 
 
 def preflight(cfg: dict[str, Any]) -> None:
-    """Print-only sanity checks. Never raises -- matches the notebook's
+    """Print-only sanity checks. Never raises -- matches the reference
     ``[ok]`` / ``[MISSING]`` / ``[WARN]`` style.
 
     A 34h run that dies at hour 2 because the base model is missing a
@@ -65,18 +65,18 @@ def preflight(cfg: dict[str, Any]) -> None:
 
     # -- 1. GPU -----------------------------------------------------------------
     try:
-        import torch  # noqa: F401  (import for availability check)
+        import torch # noqa: F401 (import for availability check)
         if not torch.cuda.is_available():
             print("[MISSING] GPU: torch.cuda.is_available() == False")
         else:
             gpu_name = torch.cuda.get_device_name(0)
             gpu_mem = torch.cuda.get_device_properties(0).total_memory / 1e9
-            print(f"[ok] GPU: {gpu_name}  ({gpu_mem:.1f} GB)")
+            print(f"[ok] GPU: {gpu_name} ({gpu_mem:.1f} GB)")
     except ImportError:
         print("[MISSING] torch not installed -- run `pip install -r requirements.txt` first.")
 
     # -- 2. project_root free space (was: Drive free space) ---------------------
-    # The original notebook checked /content/drive free space; we now check the
+    # The original script checked /content/drive free space; we now check the
     # project_root (which holds checkpoints, exported models, eval outputs --
     # the bulky artefacts). 8 GB is the soft floor before training is likely
     # to die mid-run.
@@ -87,7 +87,7 @@ def preflight(cfg: dict[str, Any]) -> None:
             free_gb = (stat.f_frsize * stat.f_bavail) / 1e9
             print(f"[ok] Free space on {project_root}: {free_gb:.1f} GB")
             if free_gb < 8:
-                print("  [WARN] Low disk space. Training will likely fail mid-run.")
+                print(" [WARN] Low disk space. Training will likely fail mid-run.")
         else:
             print(f"[MISSING] project_root does not exist yet: {project_root}")
     except Exception as e:
@@ -109,7 +109,7 @@ def preflight(cfg: dict[str, Any]) -> None:
             print(f"[ok] {label}: {path}")
         else:
             print(f"[MISSING] {label}: {path}")
-            print("         Run `make prepare` first.")
+            print(" Run `make prepare` first.")
 
     # -- 4. Base model + discriminator -----------------------------------------
     model_dir = cfg["paths"]["model_dir"]
@@ -120,7 +120,7 @@ def preflight(cfg: dict[str, Any]) -> None:
         print(f"[ok] Base model present: {model_dir}")
     elif has_model and not has_config:
         print(f"[WARN] Weights found but no config.json in {model_dir}")
-        print("       convert_discriminator() will handle this.")
+        print(" convert_discriminator() will handle this.")
     else:
         print(f"[info] Base model not yet converted. convert_discriminator() will handle this.")
 

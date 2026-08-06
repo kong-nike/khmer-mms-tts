@@ -1,9 +1,9 @@
 """Phase 1 + Phase 9-prep: dataset verification and subset construction.
 
-This module ports Cell 1 (dataset scanner + unified manifest +
-dataset_statistics.csv) and Cell 2 (stratified train/val/test split + the
-cumulative S1_5h / S2_10h / S3_15h / S4_19h chunk design) of
-``data_khmer.ipynb`` into Colab-decoupled Python.
+This module ports  (dataset scanner + unified manifest +
+dataset_statistics.csv) and  (stratified train/val/test split + the
+cumulative S1 / S2 / S3 / S4 chunk design) of
+``data_khmer.ipynb`` into -decoupled Python.
 
 Two public entry points:
 
@@ -18,7 +18,7 @@ Two public entry points:
     (plus ``shared_val.csv`` / ``shared_test.csv`` / ``subset_summary.csv``)
     into ``cfg["paths"]["subsets_dir"]``.
 
-Design notes (copied from the original Cell 2 docstring so the methodology
+Design notes (copied from the original  docstring so the methodology
 chapter stays auditable):
 
   - Shared val/test split (5%/5%) stratified by (story, chapter).
@@ -26,12 +26,12 @@ chapter stays auditable):
   - For each story, the story's pool is independently shuffled, then carved
     into N=3 consecutive non-overlapping segments sized proportionally to
     that story's share of the overall pool.
-  - Subset S1_5h  = chunk A
-  - Subset S2_10h = chunk A + chunk B
-  - Subset S3_15h = chunk A + chunk B + chunk C
-  - Subset S4_19h = full training pool
+  - Subset S1 = chunk A
+  - Subset S2 = chunk A + chunk B
+  - Subset S3 = chunk A + chunk B + chunk C
+  - Subset S4 = full training pool
 
-Low-diversity axis REMOVED (was present in the original notebook).
+Low-diversity axis REMOVED (was present in an earlier version).
 Rationale: see alignment review -- one independent variable (scale) only.
 
 Reference (prior work in same lab):
@@ -65,7 +65,7 @@ from .manifest import (
 
 
 # ---------------------------------------------------------------------------
-# Cell 1 -- Phase 1: Dataset Scanner & Unified Manifest + dataset_statistics.csv
+#  -- Phase 1: Dataset Scanner & Unified Manifest + dataset_statistics.csv
 # ---------------------------------------------------------------------------
 
 def build_manifest(cfg: dict[str, Any]) -> None:
@@ -85,7 +85,7 @@ def build_manifest(cfg: dict[str, Any]) -> None:
 
     Idempotency: this function always overwrites both outputs. The scan is
     cheap enough (header-only WAV reads) that guarding with "skip if exists"
-    was judged unnecessary in the original notebook; we preserve that
+    was judged unnecessary; we preserve that
     behaviour.
     """
     scan_dir = cfg["raw_corpus"]
@@ -126,12 +126,12 @@ def build_manifest(cfg: dict[str, Any]) -> None:
                         (story_folder, story_code, chapter_folder, sub_folder, num_rows)
                     )
 
-    print(f"  Scanning dataset from: {scan_dir}")
-    print(f"   Found {len(story_folders)} story folders, "
+    print(f" Scanning dataset from: {scan_dir}")
+    print(f" Found {len(story_folders)} story folders, "
           f"~{total_estimated:,} estimated rows\n")
 
     story_pbar = tqdm(
-        story_folders, desc="  Stories", unit="story",
+        story_folders, desc=" Stories", unit="story",
         bar_format='{desc} {n_fmt}/{total_fmt} [{bar:30}] {percentage:3.0f}% | {elapsed}<{remaining}',
     )
 
@@ -145,7 +145,7 @@ def build_manifest(cfg: dict[str, Any]) -> None:
             if sf == story_folder
         ]
         sub_pbar = tqdm(
-            this_story_folders, desc="     Sub-folders", unit="folder",
+            this_story_folders, desc=" Sub-folders", unit="folder",
             leave=False,
             bar_format='{desc} {n_fmt}/{total_fmt} [{bar:20}] {percentage:3.0f}%',
         )
@@ -158,7 +158,7 @@ def build_manifest(cfg: dict[str, Any]) -> None:
             with open(transcript_file, 'r', encoding='utf-8') as f:
                 rows = list(csv.DictReader(f))
             row_pbar = tqdm(
-                rows, desc="        Rows", unit="clip", leave=False,
+                rows, desc=" Rows", unit="clip", leave=False,
                 bar_format='{desc} {n_fmt}/{total_fmt} [{bar:15}] {percentage:3.0f}% | {elapsed}',
             )
 
@@ -186,7 +186,7 @@ def build_manifest(cfg: dict[str, Any]) -> None:
 
         clips = story_stats[story_code]['clips']
         hrs = story_stats[story_code]['duration'] / 3600
-        story_pbar.set_postfix_str(f"  {story_code}: {clips:>5} clips, {hrs:>5.2f}h")
+        story_pbar.set_postfix_str(f" {story_code}: {clips:>5} clips, {hrs:>5.2f}h")
 
     # -- WRITE MANIFEST --
     write_dict_csv(manifest_output, MANIFEST_FIELDNAMES, all_records)
@@ -214,9 +214,9 @@ def build_manifest(cfg: dict[str, Any]) -> None:
         ('total_duration_hours', round(total_hrs, 4)),
         ('total_duration_seconds', round(total_sec, 2)),
         ('average_duration_sec', round(avg_dur, 4)),
-        ('female_speakers', 1),  # single-speaker dataset by design
+        ('female_speakers', 1), # single-speaker dataset by design
         ('total_characters', total_chars),
-        ('total_words_approx', total_words_approx),  # whitespace split, pre-segmentation
+        ('total_words_approx', total_words_approx), # whitespace split, pre-segmentation
         ('num_stories', num_stories),
         ('num_chapters', num_chapters),
         ('invalid_durations', invalid),
@@ -225,28 +225,28 @@ def build_manifest(cfg: dict[str, Any]) -> None:
 
     # -- SUMMARY --
     print(f"\n{'=' * 60}")
-    print(f"  MANIFEST SAVED:      {manifest_output}")
-    print(f"  STATISTICS SAVED:    {stats_output}")
-    print(f"  Total clips:         {total_clips:,}")
-    print(f"  Total duration:      {total_hrs:.2f} hours")
-    print(f"  Average duration:    {avg_dur:.2f} s")
-    print(f"  Total characters:    {total_chars:,}")
-    print(f"  Total words (approx):{total_words_approx:,}")
-    print(f"  Stories:             {num_stories}")
-    print(f"  Chapters:            {num_chapters}")
-    print(f"  Invalid durations:   {invalid}")
+    print(f" MANIFEST SAVED: {manifest_output}")
+    print(f" STATISTICS SAVED: {stats_output}")
+    print(f" Total clips: {total_clips:,}")
+    print(f" Total duration: {total_hrs:.2f} hours")
+    print(f" Average duration: {avg_dur:.2f} s")
+    print(f" Total characters: {total_chars:,}")
+    print(f" Total words (approx):{total_words_approx:,}")
+    print(f" Stories: {num_stories}")
+    print(f" Chapters: {num_chapters}")
+    print(f" Invalid durations: {invalid}")
 
 
 # ---------------------------------------------------------------------------
-# Cell 2 -- Phase 9-prep: Stratified Subset Extraction
+#  -- Phase 9-prep: Stratified Subset Extraction
 # ---------------------------------------------------------------------------
 
-# Subset split constants (copied verbatim from Cell 2).
+# Subset split constants (copied verbatim from ).
 SEED = 42
 VAL_FRACTION = 0.05
 TEST_FRACTION = 0.05
 CHUNK_HOURS = 5.0
-N_CHUNKS = 3  # produces 5h, 10h, 15h cumulative + Full
+N_CHUNKS = 3 # produces 5h, 10h, 15h cumulative + Full
 
 
 def build_stratified_chunks(
@@ -263,7 +263,7 @@ def build_stratified_chunks(
     to that story's share of the overall pool. ``chunk[i]`` across all
     stories forms one clean ``chunk_hours``-sized, story-proportional block.
 
-    Faithfully copied from Cell 2.
+    Faithfully copied from .
     """
     chunks: list[list[dict[str, str]]] = [[] for _ in range(n_chunks)]
     for story, story_records in pool_by_story.items():
@@ -290,12 +290,12 @@ def build_subsets(cfg: dict[str, Any]) -> None:
     stratified 5%/5% val/test split, carves the training pool into three
     5h chunks, and writes:
 
-      - ``cfg["paths"]["val_csv"]``   (shared_val.csv)
-      - ``cfg["paths"]["test_csv"]``  (shared_test.csv)
-      - ``cfg["paths"]["subsets_dir"]/subset_S1_5h.csv``
-      - ``cfg["paths"]["subsets_dir"]/subset_S2_10h.csv``
-      - ``cfg["paths"]["subsets_dir"]/subset_S3_15h.csv``
-      - ``cfg["paths"]["subsets_dir"]/subset_S4_19h.csv``
+      - ``cfg["paths"]["val_csv"]`` (shared_val.csv)
+      - ``cfg["paths"]["test_csv"]`` (shared_test.csv)
+      - ``cfg["paths"]["subsets_dir"]/subset_S1.csv``
+      - ``cfg["paths"]["subsets_dir"]/subset_S2.csv``
+      - ``cfg["paths"]["subsets_dir"]/subset_S3.csv``
+      - ``cfg["paths"]["subsets_dir"]/subset_S4.csv``
       - ``cfg["paths"]["subsets_dir"]/subset_summary.csv``
 
     All four subset CSVs are written regardless of ``cfg["subset_id"]``:
@@ -317,12 +317,12 @@ def build_subsets(cfg: dict[str, Any]) -> None:
             f"Run `python -m khmer_tts.dataset.prepare --config <cfg> --stage manifest` first."
         )
     valid_records = [r for r in records if float(r.get('duration_sec', -1)) > 0]
-    print(f"  Total rows: {len(records)}, Valid: {len(valid_records)}")
+    print(f" Total rows: {len(records)}, Valid: {len(valid_records)}")
 
     # -- SHUFFLE MANIFEST BEFORE ANY SEPARATION --
     rng_manifest = random.Random(SEED)
     rng_manifest.shuffle(valid_records)
-    print("  Manifest shuffled (SEED=42) - clips from different stories are now interleaved")
+    print(" Manifest shuffled (SEED=42) - clips from different stories are now interleaved")
 
     # -- CREATE SHARED VAL + TEST (stratified by story+chapter) --
     rng = random.Random(SEED)
@@ -354,10 +354,10 @@ def build_subsets(cfg: dict[str, Any]) -> None:
     train_dur = sum(float(r['duration_sec']) for r in train_pool_records) / 3600
     total_all = val_dur + test_dur + train_dur
 
-    print(f"\n  Split summary (after shuffle):")
-    print(f"   Val:    {len(val_records):>5} clips, {val_dur:.2f}h ({val_dur / total_all * 100:.1f}%)")
-    print(f"   Test:   {len(test_records):>5} clips, {test_dur:.2f}h ({test_dur / total_all * 100:.1f}%)")
-    print(f"   Train:  {len(train_pool_records):>5} clips, {train_dur:.2f}h ({train_dur / total_all * 100:.1f}%)")
+    print(f"\n Split summary (after shuffle):")
+    print(f" Val: {len(val_records):>5} clips, {val_dur:.2f}h ({val_dur / total_all * 100:.1f}%)")
+    print(f" Test: {len(test_records):>5} clips, {test_dur:.2f}h ({test_dur / total_all * 100:.1f}%)")
+    print(f" Train: {len(train_pool_records):>5} clips, {train_dur:.2f}h ({train_dur / total_all * 100:.1f}%)")
 
     for recs, path in [
         (val_records, cfg["paths"]["val_csv"]),
@@ -374,10 +374,10 @@ def build_subsets(cfg: dict[str, Any]) -> None:
     pool_total_clips = len(train_pool_records)
     pool_total_dur = train_dur
 
-    print(f"\n  Training pool story distribution:")
+    print(f"\n Training pool story distribution:")
     for code, count in sorted(pool_story_counts.items()):
         dur = sum(float(r['duration_sec']) for r in pool_by_story[code]) / 3600
-        print(f"     {code}: {count:>5} clips ({count / pool_total_clips * 100:.1f}%), {dur:.2f}h")
+        print(f" {code}: {count:>5} clips ({count / pool_total_clips * 100:.1f}%), {dur:.2f}h")
 
     # -- 3x5h NON-OVERLAPPING CHUNK DESIGN --
     rng_chunks = random.Random(SEED + 300)
@@ -387,10 +387,10 @@ def build_subsets(cfg: dict[str, Any]) -> None:
 
     # Cumulative subsets (low-diversity axis removed)
     subsets = {
-        'S1_5h': chunk_A,
-        'S2_10h': chunk_A + chunk_B,
-        'S3_15h': chunk_A + chunk_B + chunk_C,
-        'S4_19h': list(train_pool_records),
+        'S1': chunk_A,
+        'S2': chunk_A + chunk_B,
+        'S3': chunk_A + chunk_B + chunk_C,
+        'S4': list(train_pool_records),
     }
 
     # -- SAVE ALL SUBSETS --
@@ -421,7 +421,7 @@ def build_subsets(cfg: dict[str, Any]) -> None:
         ['subset', 'clips', 'hours', 'stories'],
         summary_rows,
     )
-    print(f"\n  Saved: {subset_summary_path}")
+    print(f"\n Saved: {subset_summary_path}")
 
 
 # ---------------------------------------------------------------------------

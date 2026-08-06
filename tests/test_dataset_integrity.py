@@ -11,13 +11,13 @@ Validates that a built dataset (produced by ``make prepare``) is sound:
 
 Run standalone::
 
-    python tests/test_dataset_integrity.py --config configs/s4_19h.yaml
+    python tests/test_dataset_integrity.py --config configs/s4.yaml
 
 Or with pytest (the assertions are plain, so it works either way)::
 
     pytest tests/test_dataset_integrity.py
 
-The config defaults to ``configs/s4_19h.yaml``; pass ``--config`` to check
+The config defaults to ``configs/s4.yaml``; pass ``--config`` to check
 another subset. Exits non-zero on any failure so it can gate CI / a handoff.
 """
 
@@ -35,7 +35,7 @@ _SRC = Path(__file__).resolve().parent.parent / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from khmer_tts.config import add_config_arg, load_config  # noqa: E402
+from khmer_tts.config import add_config_arg, load_config # noqa: E402
 
 # The columns prepare.py is contractually obliged to write. Any drift here is
 # a bug in prepare.py, not in the data.
@@ -149,22 +149,22 @@ def run(cfg: dict) -> int:
             msg = f"[{name}] CSV not found: {path}"
             if name == "train":
                 all_errors.append(msg)
-                print(f"  FAIL: {msg}")
+                print(f" FAIL: {msg}")
             else:
-                print(f"  [skip] {msg}")
+                print(f" [skip] {msg}")
             continue
         rows = _read_csv(path)
         splits[name] = rows
-        print(f"  rows: {len(rows)}")
+        print(f" rows: {len(rows)}")
         errs = _check_split(name, rows)
         if errs:
             all_errors.extend(errs)
             for e in errs[:10]:
-                print(f"  FAIL: {e}")
+                print(f" FAIL: {e}")
             if len(errs) > 10:
-                print(f"  ... and {len(errs) - 10} more")
+                print(f" ... and {len(errs) - 10} more")
         else:
-            print(f"  OK: all {len(rows)} rows pass (exists / duration / text / unique)")
+            print(f" OK: all {len(rows)} rows pass (exists / duration / text / unique)")
 
     # Disjointness across whichever splits loaded.
     if len(splits) >= 2:
@@ -173,10 +173,10 @@ def run(cfg: dict) -> int:
         if errs:
             all_errors.extend(errs)
             for e in errs[:10]:
-                print(f"  FAIL: {e}")
+                print(f" FAIL: {e}")
         else:
             names = "/".join(splits.keys())
-            print(f"  OK: {names} share no audio_path")
+            print(f" OK: {names} share no audio_path")
 
     # Summary
     print("\n=== summary ===")

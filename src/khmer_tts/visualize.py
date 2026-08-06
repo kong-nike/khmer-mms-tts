@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """Publication-grade figures for the Khmer MMS-TTS reproducibility study.
 
-Refactored from the Colab notebook ``academic_visualization_template.py`` into
-a config-driven, Colab-decoupled module. Every figure reads its input CSV from
+Refactored from the reference script ``academic_visualization_template.py`` into
+a config-driven, -decoupled module. Every figure reads its input CSV from
 ``cfg["paths"]["analysis_dir"]`` (or ``cfg["paths"]["subsets_dir"]`` for the
 subset summary) and writes PNG + PDF to
 ``{cfg["project_root"]}/figures/{cfg["subset_id"]}/``.
 
-System prerequisites (install ONCE on a fresh box -- the Colab notebook did
+System prerequisites (install ONCE on a fresh box -- the reference script did
 this inline via ``!apt-get``; we deliberately do not shell out from Python so
 the module is reproducible and side-effect-free)::
 
@@ -20,16 +20,16 @@ style-setup time but does not crash (per the task contract).
 
 Usage::
 
-    python -m khmer_tts.visualize --config s4_19h
-    python -m khmer_tts.visualize --config s4_19h --only plot_zipf_law
+    python -m khmer_tts.visualize --config s4
+    python -m khmer_tts.visualize --config s4 --only plot_zipf_law
 
 Config contract (see worklog Task 1):
-    cfg["subset_id"]                       -- e.g. "S4_19h"
-    cfg["project_root"]                    -- figures write under here
-    cfg["paths"]["analysis_dir"]           -- input CSVs (lexical, ipa, word freq)
-    cfg["paths"]["subsets_dir"]            -- subset_summary.csv lives here
-    cfg["paths"]["output_dir"]             -- TensorBoard logs for loss curves
-    cfg["paths"]["word_freq_csv"]          -- word_frequency_<subset>.csv
+    cfg["subset_id"] -- e.g. "S4"
+    cfg["project_root"] -- figures write under here
+    cfg["paths"]["analysis_dir"] -- input CSVs (lexical, ipa, word freq)
+    cfg["paths"]["subsets_dir"] -- subset_summary.csv lives here
+    cfg["paths"]["output_dir"] -- TensorBoard logs for loss curves
+    cfg["paths"]["word_freq_csv"] -- word_frequency_<subset>.csv
 """
 
 from __future__ import annotations
@@ -78,10 +78,10 @@ DPI = 600
 # (cfg["subset_id"]) governs the single-subset plots (fig6 top words, fig7 top
 # phonemes, fig9 loss curves); these four govern the comparison plots.
 DEFAULT_SUBSETS = [
-    ("S1", "5h", "S1_5h"),
-    ("S2", "10h", "S2_10h"),
-    ("S3", "15h", "S3_15h"),
-    ("S4", "17h", "S4_19h"),
+    ("S1", "5h", "S1"),
+    ("S2", "10h", "S2"),
+    ("S3", "15h", "S3"),
+    ("S4", "17h", "S4"),
 ]
 
 # =============================================================================
@@ -91,7 +91,7 @@ def find_khmer_font():
     """Locate a Khmer-capable TTF via fc-match, then filesystem, then download.
 
     This three-strategy fallback handles a real cross-platform failure mode:
-    Colab, Lightning AI, and local Docker images ship different font packages,
+    , Lightning AI, and local Docker images ship different font packages,
     and fontconfig is not always primed. Do NOT simplify this -- the download
     branch has rescued more than one demo session.
     """
@@ -103,7 +103,7 @@ def find_khmer_font():
         if p and os.path.exists(p) and 'DejaVu' not in p.lower().replace(p.lower(), ''):
             # Accept anything fc-match returns that isn't DejaVu fallback
             if 'DejaVu' not in p:
-                print(f"  [OK] fc-match found Khmer font: {p}")
+                print(f" [OK] fc-match found Khmer font: {p}")
                 return p
     except Exception:
         pass
@@ -125,7 +125,7 @@ def find_khmer_font():
 
     for c in candidates:
         if os.path.exists(c):
-            print(f"  [OK] Found Khmer font on disk: {c}")
+            print(f" [OK] Found Khmer font on disk: {c}")
             return c
 
     # Strategy 3: download the variable font from Google Fonts
@@ -140,13 +140,13 @@ def find_khmer_font():
         try:
             urllib.request.urlretrieve(url, target)
             if os.path.getsize(target) > 10000:
-                print(f"  [OK] Downloaded Khmer font -> {target} ({os.path.getsize(target)//1024} KB)")
+                print(f" [OK] Downloaded Khmer font -> {target} ({os.path.getsize(target)//1024} KB)")
                 subprocess.run(['fc-cache', '-f'], capture_output=True, timeout=30)
                 return target
         except Exception as e:
-            print(f"  [WARN] Download failed ({url.split('/')[-1][:40]}...): {e}")
+            print(f" [WARN] Download failed ({url.split('/')[-1][:40]}...): {e}")
 
-    print("  [CRITICAL] No Khmer font available -- Khmer labels will show boxes.")
+    print(" [CRITICAL] No Khmer font available -- Khmer labels will show boxes.")
     return None
 
 
@@ -161,10 +161,10 @@ def check_raqm_support() -> bool:
     ok = bool(features.check('raqm'))
     print("\n" + "=" * 60)
     if ok:
-        print("  [OK] Complex Script Shaping (Raqm/HarfBuzz) is ENABLED.")
+        print(" [OK] Complex Script Shaping (Raqm/HarfBuzz) is ENABLED.")
     else:
-        print("  [WARNING] Raqm is disabled! Khmer may render incorrectly.")
-        print("           Install libraqm0 libfribidi0 (apt-get) and rebuild Pillow.")
+        print(" [WARNING] Raqm is disabled! Khmer may render incorrectly.")
+        print(" Install libraqm0 libfribidi0 (apt-get) and rebuild Pillow.")
     print("=" * 60 + "\n")
     return ok
 
@@ -191,11 +191,11 @@ def setup_style(cfg: dict[str, Any]) -> tuple[str | None, str]:
     """
     global _STYLE_CONFIGURED, _KHMER_FONT_PATH, _KHMER_FONT_BOLD_PATH, _DEJAVU_FONT_PATH
     if _STYLE_CONFIGURED:
-        return _KHMER_FONT_PATH, _DEJAVU_FONT_PATH  # type: ignore[return-value]
+        return _KHMER_FONT_PATH, _DEJAVU_FONT_PATH # type: ignore[return-value]
 
     # --- Font discovery ---
     _KHMER_FONT_PATH = find_khmer_font()
-    _KHMER_FONT_BOLD_PATH = _KHMER_FONT_PATH  # variable font -- same file is fine
+    _KHMER_FONT_BOLD_PATH = _KHMER_FONT_PATH # variable font -- same file is fine
     _DEJAVU_FONT_PATH = fm.findfont("DejaVu Sans")
 
     for fpath in [_KHMER_FONT_PATH, _KHMER_FONT_BOLD_PATH]:
@@ -213,7 +213,7 @@ def setup_style(cfg: dict[str, Any]) -> tuple[str | None, str]:
     check_raqm_support()
 
     _STYLE_CONFIGURED = True
-    return _KHMER_FONT_PATH, _DEJAVU_FONT_PATH  # type: ignore[return-value]
+    return _KHMER_FONT_PATH, _DEJAVU_FONT_PATH # type: ignore[return-value]
 
 
 # =============================================================================
@@ -257,7 +257,7 @@ def _read_csv_safe(path: str) -> pd.DataFrame | None:
     try:
         return pd.read_csv(path)
     except Exception as e:
-        print(f"  [WARN] Could not read {path}: {e}")
+        print(f" [WARN] Could not read {path}: {e}")
         return None
 
 
@@ -272,15 +272,15 @@ def _load_corpus_summary(cfg: dict[str, Any]):
     """Load per-subset corpus statistics from the summary CSVs.
 
     Reads:
-      - {subsets_dir}/subset_summary.csv               (clips, hours)
-      - {analysis_dir}/lexical_diversity_summary.csv   (tokens, types, ttr, mattr, mtld, hapax)
-      - {analysis_dir}/phoneme_frequency_summary.csv   (total/unique phonemes)
+      - {subsets_dir}/subset_summary.csv (clips, hours)
+      - {analysis_dir}/lexical_diversity_summary.csv (tokens, types, ttr, mattr, mtld, hapax)
+      - {analysis_dir}/phoneme_frequency_summary.csv (total/unique phonemes)
 
     Returns a dict of lists aligned with :data:`DEFAULT_SUBSETS`, or ``None``
     if ALL three summary files are missing (in which case callers should skip
     rather than render with stale demo values).
 
-    The original notebook initialised these lists with hardcoded demo values
+    The original script initialised these lists with hardcoded demo values
     for S1-S4 and overwrote them from CSVs where present. We preserve that
     behaviour so the figure is still rendered when a summary is partially
     populated, but if every summary is absent we return None and the caller
@@ -289,7 +289,7 @@ def _load_corpus_summary(cfg: dict[str, Any]):
     subsets = DEFAULT_SUBSETS
     sshort = [s[0] for s in subsets]
 
-    # Hardcoded demo values from the original notebook -- used ONLY to fill
+    # Hardcoded demo values from the upstream pipeline -- used ONLY to fill
     # gaps when a summary CSV is partially missing. These match the S1-S4
     # corpus sizes so the figures are still meaningful if (e.g.) the lexical
     # summary exists but subset_summary.csv was deleted.
@@ -313,7 +313,7 @@ def _load_corpus_summary(cfg: dict[str, Any]):
 
     # Map of attribute-name -> mutable list, so the CSV-merge loops below can
     # update lists in place regardless of which summary files are present.
-    # (The original notebook used globals()[attr]; we use an explicit dict so
+    # (The original script used globals()[attr]; we use an explicit dict so
     # the data flow is visible and the function is testable.)
     targets: dict[str, list] = {
         'ttr': ttr, 'mattr': mattr, 'mtld': mtld,
@@ -391,7 +391,7 @@ def _get_cached_font(font_path: str | None, size: int = 18, use_raqm: bool = Tru
     # If the requested path doesn't exist, switch to DejaVu immediately
     if font_path is None or not os.path.exists(font_path):
         if font_path is not None:
-            print(f"  [WARN] Font not found: {font_path} -- using DejaVu fallback")
+            print(f" [WARN] Font not found: {font_path} -- using DejaVu fallback")
         font_path = dejavu
     key = (font_path, size, use_raqm)
     if key not in _font_cache:
@@ -403,12 +403,12 @@ def _get_cached_font(font_path: str | None, size: int = 18, use_raqm: bool = Tru
                 _font_cache[key] = ImageFont.truetype(font_path, size)
         except (OSError, Exception) as e:
             # CRITICAL FIX: fall back to a DIFFERENT font, not retry the same one
-            print(f"  [WARN] Could not load {font_path} ({e}) -- using DejaVu")
+            print(f" [WARN] Could not load {font_path} ({e}) -- using DejaVu")
             try:
                 _font_cache[key] = ImageFont.truetype(dejavu, size)
             except Exception:
                 # Last resort: PIL default
-                _font_cache[key] = ImageFont.load_default()  # type: ignore[assignment]
+                _font_cache[key] = ImageFont.load_default() # type: ignore[assignment]
     return _font_cache[key]
 
 
@@ -454,7 +454,7 @@ def _save_fig(cfg: dict[str, Any], fig, filename: str, pad_inches: float = 0.35)
     """Save ``fig`` as both PNG (high-DPI) and PDF to the figures dir.
 
     PNG is for slides/web; PDF is for camera-ready LaTeX inclusion. Replaces
-    the notebook's ``plt.show()`` (a Colab inline-display call) with
+    the reference ``plt.show()`` (a inline-display call) with
     ``plt.close(fig)`` so memory is released in headless runs.
     """
     figs_dir = _figs_dir(cfg)
@@ -465,7 +465,7 @@ def _save_fig(cfg: dict[str, Any], fig, filename: str, pad_inches: float = 0.35)
     fig.savefig(pdf_path, bbox_inches="tight", facecolor="white",
                 edgecolor="none", pad_inches=pad_inches)
     plt.close(fig)
-    print(f"  [OK] Saved {filename} + .pdf ({os.path.getsize(png_path) // 1024} KB)")
+    print(f" [OK] Saved {filename} + .pdf ({os.path.getsize(png_path) // 1024} KB)")
 
 
 # =============================================================================
@@ -476,7 +476,7 @@ def plot_corpus_clips(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_corpus_clips: subset_summary.csv / lexical_diversity_summary.csv not found")
+        print(" [skip] plot_corpus_clips: subset_summary.csv / lexical_diversity_summary.csv not found")
         return False
     subset_short, clips = data["subset_short"], data["clips"]
     fig, ax = plt.subplots(figsize=(7.5, 5), constrained_layout=True)
@@ -495,7 +495,7 @@ def plot_corpus_hours(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_corpus_hours: summary CSVs not found")
+        print(" [skip] plot_corpus_hours: summary CSVs not found")
         return False
     subset_short, hours = data["subset_short"], data["hours"]
     fig, ax = plt.subplots(figsize=(7.5, 5), constrained_layout=True)
@@ -514,7 +514,7 @@ def plot_corpus_tokens(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_corpus_tokens: summary CSVs not found")
+        print(" [skip] plot_corpus_tokens: summary CSVs not found")
         return False
     subset_short, tokens = data["subset_short"], data["tokens"]
     fig, ax = plt.subplots(figsize=(7.5, 5), constrained_layout=True)
@@ -533,7 +533,7 @@ def plot_corpus_types(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_corpus_types: summary CSVs not found")
+        print(" [skip] plot_corpus_types: summary CSVs not found")
         return False
     subset_short, types = data["subset_short"], data["types"]
     fig, ax = plt.subplots(figsize=(7.5, 5), constrained_layout=True)
@@ -555,7 +555,7 @@ def plot_lexical_ttr(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_lexical_ttr: summary CSVs not found")
+        print(" [skip] plot_lexical_ttr: summary CSVs not found")
         return False
     subset_short, ttr = data["subset_short"], data["ttr"]
     fig, ax = plt.subplots(figsize=(7.5, 5), constrained_layout=True)
@@ -578,7 +578,7 @@ def plot_lexical_mattr(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_lexical_mattr: summary CSVs not found")
+        print(" [skip] plot_lexical_mattr: summary CSVs not found")
         return False
     subset_short, mattr = data["subset_short"], data["mattr"]
     fig, ax = plt.subplots(figsize=(7.5, 5), constrained_layout=True)
@@ -602,7 +602,7 @@ def plot_lexical_mtld(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_lexical_mtld: summary CSVs not found")
+        print(" [skip] plot_lexical_mtld: summary CSVs not found")
         return False
     subset_short, mtld = data["subset_short"], data["mtld"]
     fig, ax = plt.subplots(figsize=(7.5, 5), constrained_layout=True)
@@ -629,7 +629,7 @@ def plot_hapax_legomena(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_hapax_legomena: summary CSVs not found")
+        print(" [skip] plot_hapax_legomena: summary CSVs not found")
         return False
     subset_short, hapax = data["subset_short"], data["hapax"]
     fig, ax = plt.subplots(figsize=(8.5, 5.5), constrained_layout=True)
@@ -651,7 +651,7 @@ def plot_vocabulary_growth(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_vocabulary_growth: summary CSVs not found")
+        print(" [skip] plot_vocabulary_growth: summary CSVs not found")
         return False
     subset_short, tokens, types = data["subset_short"], data["tokens"], data["types"]
     fig, ax = plt.subplots(figsize=(9, 6), constrained_layout=True)
@@ -684,7 +684,7 @@ def plot_zipf_law(cfg: dict[str, Any]) -> bool:
     """Zipf's Law: word frequency distribution per subset on log-log axes.
 
     Reads ``word_frequency_<subset>.csv`` for each of the canonical subsets.
-    Preserves the original notebook's per-subset synthetic-Zipf fallback: if a
+    Preserves the original reference per-subset synthetic-Zipf fallback: if a
     subset's CSV is missing (or unparseable) a synthetic 1/rank curve scaled to
     that subset's token/type counts is drawn instead, with a [WARN] line. The
     figure is only skipped if the matplotlib axes end up empty (defensive).
@@ -720,7 +720,7 @@ def plot_zipf_law(cfg: dict[str, Any]) -> bool:
             except Exception:
                 pass
         # Synthetic Zipf fallback per subset (preserves original behaviour)
-        print(f"  [WARN] {os.path.basename(path)} not found -- synthetic Zipf curve for {label}")
+        print(f" [WARN] {os.path.basename(path)} not found -- synthetic Zipf curve for {label}")
         n_words = min(tokens[i], 5000)
         ranks = np.arange(1, n_words + 1)
         freqs = (types[i] / (ranks ** 1.0)) * (tokens[i] / (types[i] / (ranks ** 1.0)).sum())
@@ -730,7 +730,7 @@ def plot_zipf_law(cfg: dict[str, Any]) -> bool:
 
     if not plotted_any:
         plt.close(fig)
-        print("  [skip] plot_zipf_law: no word_frequency_<subset>.csv files found")
+        print(" [skip] plot_zipf_law: no word_frequency_<subset>.csv files found")
         return False
 
     ref_ranks = np.arange(1, 10000)
@@ -761,14 +761,14 @@ def plot_top_words(cfg: dict[str, Any]) -> bool:
     subset_id = cfg["subset_id"]
     path = _word_freq_path(cfg, subset_id)
     if not os.path.exists(path):
-        print(f"  [skip] plot_top_words: {path} not found")
+        print(f" [skip] plot_top_words: {path} not found")
         return False
     try:
         df = pd.read_csv(path).head(5)
         words = df['word'].astype(str).tolist()
         counts = pd.to_numeric(df['count'], errors='coerce').fillna(0).astype(int).tolist()
     except Exception as e:
-        print(f"  [skip] plot_top_words: could not parse {path}: {e}")
+        print(f" [skip] plot_top_words: could not parse {path}: {e}")
         return False
 
     fig, ax = plt.subplots(figsize=(12, 5), constrained_layout=True)
@@ -776,7 +776,7 @@ def plot_top_words(cfg: dict[str, Any]) -> bool:
     bars = ax.barh(range(n), counts, color=COLOR_NAVY, edgecolor="white",
                    height=0.60, zorder=3)
     ax.set_yticks(range(n))
-    ax.set_yticklabels(["                    "] * n)
+    ax.set_yticklabels([" "] * n)
 
     for i, word in enumerate(words):
         # High-resolution Pillow + RAQM shaping configuration
@@ -811,14 +811,14 @@ def plot_top_phonemes(cfg: dict[str, Any]) -> bool:
     subset_id = cfg["subset_id"]
     path = _phoneme_freq_path(cfg, subset_id)
     if not os.path.exists(path):
-        print(f"  [skip] plot_top_phonemes: {path} not found")
+        print(f" [skip] plot_top_phonemes: {path} not found")
         return False
     try:
         df = pd.read_csv(path).head(5)
         phonemes = df['phoneme'].astype(str).tolist()
         counts = pd.to_numeric(df['count'], errors='coerce').fillna(0).astype(int).tolist()
     except Exception as e:
-        print(f"  [skip] plot_top_phonemes: could not parse {path}: {e}")
+        print(f" [skip] plot_top_phonemes: could not parse {path}: {e}")
         return False
 
     fig, ax = plt.subplots(figsize=(12, 5), constrained_layout=True)
@@ -826,7 +826,7 @@ def plot_top_phonemes(cfg: dict[str, Any]) -> bool:
     bars = ax.barh(range(n), counts, color=COLOR_NAVY, edgecolor="white",
                    height=0.60, zorder=3)
     ax.set_yticks(range(n))
-    ax.set_yticklabels(["                    "] * n)
+    ax.set_yticklabels([" "] * n)
 
     for i, p in enumerate(phonemes):
         img = render_text_image(p, font_path=_DEJAVU_FONT_PATH, font_size=18,
@@ -857,7 +857,7 @@ def plot_phoneme_coverage(cfg: dict[str, Any]) -> bool:
     setup_style(cfg)
     data = _load_corpus_summary(cfg)
     if data is None:
-        print("  [skip] plot_phoneme_coverage: summary CSVs not found")
+        print(" [skip] plot_phoneme_coverage: summary CSVs not found")
         return False
     subset_short = data["subset_short"]
     total_phonemes = data["total_phonemes"]
@@ -903,7 +903,7 @@ def plot_training_loss_curves(cfg: dict[str, Any]) -> bool:
 
     Reads ``events.out.tfevents.*`` under ``cfg["paths"]["output_dir"]`` (the
     configured subset's checkpoint dir). If no event files are found the
-    figure is skipped -- the original notebook synthesised demo decay curves,
+    figure is skipped -- the upstream pipeline synthesised demo decay curves,
     but for a reproducible module we want real training telemetry or nothing.
     """
     setup_style(cfg)
@@ -917,7 +917,7 @@ def plot_training_loss_curves(cfg: dict[str, Any]) -> bool:
         from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
         event_files = glob.glob(os.path.join(log_dir, "**", "events.out.tfevents.*"), recursive=True)
         if not event_files:
-            print(f"  [skip] plot_training_loss_curves: no TensorBoard events under {log_dir}")
+            print(f" [skip] plot_training_loss_curves: no TensorBoard events under {log_dir}")
             return False
         for d in sorted(set(os.path.dirname(f) for f in event_files)):
             try:
@@ -931,20 +931,20 @@ def plot_training_loss_curves(cfg: dict[str, Any]) -> bool:
             except Exception:
                 pass
     except ImportError:
-        print("  [skip] plot_training_loss_curves: tensorboard not installed")
+        print(" [skip] plot_training_loss_curves: tensorboard not installed")
         return False
 
     if not has_real_data:
-        print(f"  [skip] plot_training_loss_curves: no scalar tags found under {log_dir}")
+        print(f" [skip] plot_training_loss_curves: no scalar tags found under {log_dir}")
         return False
 
     fig, ax = plt.subplots(figsize=(11, 6.5), constrained_layout=True)
     plot_specs = [
-        ("Mel Loss",       'train_loss_mel',      COLOR_NAVY,       "-",  2.5),
-        ("KL Divergence",  'train_loss_kl',       "#3A5F8A",        "-",  2.0),
-        ("Duration Loss",  'train_loss_duration', "#7B9BC5",        "-",  2.0),
-        ("Generator Loss", 'train_loss_gen',      COLOR_CORAL,      "-",  2.5),
-        ("Discriminator",  'train_loss_disc',     COLOR_CORAL_TINT, "--", 1.8),
+        ("Mel Loss", 'train_loss_mel', COLOR_NAVY, "-", 2.5),
+        ("KL Divergence", 'train_loss_kl', "#3A5F8A", "-", 2.0),
+        ("Duration Loss", 'train_loss_duration', "#7B9BC5", "-", 2.0),
+        ("Generator Loss", 'train_loss_gen', COLOR_CORAL, "-", 2.5),
+        ("Discriminator", 'train_loss_disc', COLOR_CORAL_TINT, "--", 1.8),
     ]
     max_x = 100000
     for label, key, color, ls, lw in plot_specs:
@@ -964,23 +964,23 @@ def plot_training_loss_curves(cfg: dict[str, Any]) -> bool:
 # =============================================================================
 # RENDER ALL + CLI
 # =============================================================================
-# Registry of (function_name, callable). Order matches the original notebook's
+# Registry of (function_name, callable). Order matches the original reference
 # execution block. ``render_all`` iterates this; ``--only`` selects by name.
 PLOT_FUNCTIONS = [
-    ("plot_corpus_clips",          plot_corpus_clips),
-    ("plot_corpus_hours",          plot_corpus_hours),
-    ("plot_corpus_tokens",         plot_corpus_tokens),
-    ("plot_corpus_types",          plot_corpus_types),
-    ("plot_lexical_ttr",           plot_lexical_ttr),
-    ("plot_lexical_mattr",         plot_lexical_mattr),
-    ("plot_lexical_mtld",          plot_lexical_mtld),
-    ("plot_hapax_legomena",        plot_hapax_legomena),
-    ("plot_vocabulary_growth",     plot_vocabulary_growth),
-    ("plot_zipf_law",              plot_zipf_law),
-    ("plot_top_words",             plot_top_words),
-    ("plot_top_phonemes",          plot_top_phonemes),
-    ("plot_phoneme_coverage",      plot_phoneme_coverage),
-    ("plot_training_loss_curves",  plot_training_loss_curves),
+    ("plot_corpus_clips", plot_corpus_clips),
+    ("plot_corpus_hours", plot_corpus_hours),
+    ("plot_corpus_tokens", plot_corpus_tokens),
+    ("plot_corpus_types", plot_corpus_types),
+    ("plot_lexical_ttr", plot_lexical_ttr),
+    ("plot_lexical_mattr", plot_lexical_mattr),
+    ("plot_lexical_mtld", plot_lexical_mtld),
+    ("plot_hapax_legomena", plot_hapax_legomena),
+    ("plot_vocabulary_growth", plot_vocabulary_growth),
+    ("plot_zipf_law", plot_zipf_law),
+    ("plot_top_words", plot_top_words),
+    ("plot_top_phonemes", plot_top_phonemes),
+    ("plot_phoneme_coverage", plot_phoneme_coverage),
+    ("plot_training_loss_curves", plot_training_loss_curves),
 ]
 
 
@@ -993,8 +993,8 @@ def render_all(cfg: dict[str, Any], only: str | None = None) -> None:
     """
     print("=" * 60)
     print(f"Generating publication figures for subset {cfg['subset_id']}")
-    print(f"  analysis_dir: {cfg['paths']['analysis_dir']}")
-    print(f"  figures_dir:  {_figs_dir(cfg)}")
+    print(f" analysis_dir: {cfg['paths']['analysis_dir']}")
+    print(f" figures_dir: {_figs_dir(cfg)}")
     print("=" * 60)
 
     for name, fn in PLOT_FUNCTIONS:
@@ -1007,7 +1007,7 @@ def render_all(cfg: dict[str, Any], only: str | None = None) -> None:
                 # function already printed a [skip] line
                 pass
         except Exception as e:
-            print(f"  [skip] {name}: unexpected error: {e}")
+            print(f" [skip] {name}: unexpected error: {e}")
             continue
 
     print("\nDone. Figures written to:", _figs_dir(cfg))

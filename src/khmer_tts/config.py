@@ -1,6 +1,6 @@
-"""Configuration loading and merging.
+"""Load and merge YAML configs in three layers.
 
-Configs are YAML. The merge order is::
+Configs are YAML, merged last-writer-wins:
 
     base.yaml   (committed, shared defaults -- no machine-specific paths)
        ▼  overridden by
@@ -8,23 +8,20 @@ Configs are YAML. The merge order is::
        ▼  overridden by
     sN_*.yaml   (committed, per-subset -- subset_id + experiment knobs)
 
-This split lets the SAME git repo run on your laptop and on Lightning AI
-without editing tracked files: ``base.yaml`` and ``sN_*.yaml`` are shared;
-``local.yaml`` is per-machine and never committed. Copy
-``configs/local.yaml.example`` to ``configs/local.yaml`` on each machine
-and fill in your paths.
+This split lets the same git repo run on different machines without editing
+tracked files. base.yaml and sN_*.yaml are shared and committed; local.yaml
+is per-machine and git-ignored. Copy configs/local.yaml.example to
+configs/local.yaml on each machine and fill in your paths.
 
-Derived paths (subsets_dir, train_csv, output_dir, model_dir, ...) are
-*not* stored in YAML -- they are computed from the five storage roots
-(``raw_corpus``, ``processed_dir``, ``project_root``, ``repo_dir``,
-``work_dir``) by :func:`khmer_tts.paths.resolve_paths`. This guarantees a
-single source of truth and removes the drift that plagued the Colab
-notebooks (where the same path was hardcoded in four cells).
+Derived paths (subsets_dir, train_csv, output_dir, model_dir, ...) are not
+stored in YAML -- they are computed from the five storage roots (raw_corpus,
+processed_dir, project_root, repo_dir, work_dir) by paths.resolve_paths.
+This keeps one source of truth: change a root and every derived path follows.
 
-``~`` and ``${ENV_VAR}`` are expanded in the five storage roots, so you
-can also use env vars instead of (or alongside) ``local.yaml`` if you prefer.
+~ and ${ENV_VAR} are expanded in the five storage roots, so you can also use
+env vars instead of (or alongside) local.yaml if you prefer.
 
-Usage::
+Usage:
 
     from khmer_tts.config import load_config
     cfg = load_config("configs/s4_19h.yaml")
@@ -115,7 +112,7 @@ def load_config(config_path: str | Path) -> dict[str, Any]:
     cfg = _deep_merge(base_cfg, local_cfg)
     cfg = _deep_merge(cfg, subset_cfg)
 
-    # Record provenance so a run is auditable.
+    # Record which config files were loaded, so a run can be traced back.
     cfg["_config_path"] = str(config_path)
     cfg["_base_config_path"] = str(base_path)
     cfg["_local_config_path"] = str(local_path) if local_path.is_file() else None
@@ -140,8 +137,8 @@ def load_config(config_path: str | Path) -> dict[str, Any]:
             f"Check {config_path} and {base_path}."
         )
 
-    # Expand ``~`` and environment variables in storage roots so the same
-    # config works across machines / Lightning Studios without edits.
+    # Expand ~ and ${ENV_VAR} in storage roots so the same config works
+    # across machines without edits.
     for key in ("raw_corpus", "processed_dir", "project_root", "repo_dir", "work_dir"):
         if key in cfg and isinstance(cfg[key], str):
             cfg[key] = os.path.expandvars(os.path.expanduser(cfg[key]))
