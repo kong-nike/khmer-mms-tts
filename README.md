@@ -56,7 +56,7 @@ conda activate khmer-tts
 
 # 1. Clone the repo. Use a local path like C:\dev\, NOT OneDrive.
 cd C:\dev
-git clone <your-repo-url> khmer-mms-tts
+git clone https://github.com/kong-nike/khmer-mms-tts.git khmer-mms-tts
 cd khmer-mms-tts
 
 # 2. Create + activate a venv
@@ -88,7 +88,7 @@ notepad configs/local.yaml      # or: code configs/local.yaml  (VS Code)
 
 ```bash
 # 1. Clone + enter the repo
-git clone <your-repo-url> khmer-mms-tts
+git clone https://github.com/kong-nike/khmer-mms-tts.git khmer-mms-tts
 cd khmer-mms-tts
 
 # 2. Create an isolated venv (don't install globally; pinned deps will clash)
@@ -110,6 +110,9 @@ $EDITOR configs/local.yaml     # fill in the MAC/LINUX block
 
 #### Run the pipeline (both platforms)
 
+Make sure your venv is active first (`.venv\Scripts\Activate.ps1` on
+Windows, `source .venv/bin/activate` on Mac/Linux), then:
+
 ```bash
 make prepare   S=s4
 make analyze   S=s4
@@ -125,7 +128,8 @@ make viz       S=s4
 `s4`. `STEP` selects the checkpoint step for export/infer/evaluate; it
 defaults to `100000`. See `Makefile` for all targets (`make help`).
 
-After `make prepare`, validate the dataset:
+After `make prepare`, validate the dataset (requires `pip install -e .`
+from the install step above):
 
 ```bash
 python tests/test_dataset_integrity.py --config configs/s4.yaml
@@ -153,7 +157,7 @@ git push
 
 ```bash
 # 1. Clone the repo
-git clone <your-repo-url> khmer-mms-tts
+git clone https://github.com/kong-nike/khmer-mms-tts.git khmer-mms-tts
 cd khmer-mms-tts
 
 # 2. Install (no venv needed on Lightning -- the Studio is already isolated)
@@ -165,9 +169,13 @@ cp configs/local.yaml.example configs/local.yaml
 $EDITOR configs/local.yaml     # uncomment the /teamspace/... block on Lightning
 
 # 4. Run the same commands -- nothing else changes
+make prepare S=s4     # builds the dataset CSVs (run once)
 make env       S=s4
 make train     S=s4
 ```
+
+See `docs/REPRODUCE.md` for the full sequence (analyze, export, evaluate,
+monitor, viz).
 
 ## Configuration
 
@@ -209,10 +217,9 @@ full training pool.
 | S3     | ~15   | Adds 5h to S2                    |
 | S4     | ~17   | Full training pool (female corpus) |
 
-Hours are approximate (after the 5%/5% val/test split). Subsets are
-cumulative: S2 contains S1, S3 contains S2, S4 is the full pool. Because
-every subset is scored against the same shared test set, MCD scores are
-directly comparable across subset sizes.
+Hours are approximate (after the 5%/5% val/test split). Because every
+subset is scored against the same shared test set, MCD scores are directly
+comparable across subset sizes.
 
 ## Documentation
 
