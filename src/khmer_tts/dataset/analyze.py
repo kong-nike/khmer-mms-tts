@@ -31,7 +31,7 @@ methodology chapter stays auditable):
     additional linguistic normalization is performed.
 
   - Uroman is an OPTIONAL stub phase (Phase 5). The primary G2P path is
-    Khmer -> IPA directly via KhmerPhonemizer, following Channa (2025).
+    Khmer -> IPA directly via KhmerPhonemizer
 
   - IPA generation runs PER-SUBSET (was only on the full dataset in the
     earliest draft).
@@ -45,11 +45,6 @@ methodology chapter stays auditable):
 
   - Aspiration restoration patch is kept but explicitly documented as a
     known G2P limitation of khmer-nlp-kcc.
-
-Reference (prior work in same lab):
-  Channa, M. (2025). End-to-End Khmer Text-to-Speech (TTS) Model.
-  CADT / IDRI Internship Report. Supervisor: Mr. Pov Phannet.
-  Advisor: Ms. Lay Puthineath. Defense: 20 Aug 2025.
 """
 
 from __future__ import annotations
@@ -355,7 +350,7 @@ def romanize_words(cfg: dict[str, Any]) -> None:
       Romanizer. In Proceedings of EMNLP 2022.
 
     This phase is OPTIONAL: the primary G2P path is Khmer -> IPA directly via
-    KhmerPhonemizer (Phase 6), following Channa (2025). Uroman is kept only
+    KhmerPhonemizer (Phase 6). Uroman is kept only
     to populate the Latin column of the unified lexicon. The CLI does not
     run it by default; pass ``--phases ...uroman...`` to opt in.
     """
@@ -445,7 +440,6 @@ def generate_ipa(cfg: dict[str, Any]) -> None:
 
     Tool: khmer-nlp-kcc (https://github.com/seanghay/khmer-nlp-kcc).
     Provides ``nlp.g2p(khmer_word) -> list of phoneme tokens``. This is the
-    same tool used by Channa (2025) at CADT/IDRI.
 
     The aspiration-restoration patch (:func:`restore_aspiration`) is applied
     transparently to every word; see its docstring for the limitation it

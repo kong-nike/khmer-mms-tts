@@ -31,13 +31,7 @@ chapter stays auditable):
   - Subset S3 = chunk A + chunk B + chunk C
   - Subset S4 = full training pool
 
-Low-diversity axis REMOVED (was present in an earlier version).
-Rationale: see alignment review -- one independent variable (scale) only.
-
-Reference (prior work in same lab):
-  Channa, M. (2025). End-to-End Khmer Text-to-Speech (TTS) Model.
-  CADT / IDRI Internship Report. Supervisor: Mr. Pov Phannet.
-  Advisor: Ms. Lay Puthineath. Defense: 20 Aug 2025.
+Low-diversity axis removed. Rationale: one independent variable (scale) only.
 """
 
 from __future__ import annotations

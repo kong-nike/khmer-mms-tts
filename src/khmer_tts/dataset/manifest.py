@@ -18,11 +18,6 @@ It contains:
 Nothing in this module touches , Google Drive, or the filesystem layout
 beyond what the caller passes in. All paths come from ``cfg["paths"]`` in the
 calling stage.
-
-Reference (prior work in same lab):
-  Channa, M. (2025). End-to-End Khmer Text-to-Speech (TTS) Model.
-  CADT / IDRI Internship Report. Supervisor: Mr. Pov Phannet.
-  Advisor: Ms. Lay Puthineath. Defense: 20 Aug 2025.
 """
 
 from __future__ import annotations
