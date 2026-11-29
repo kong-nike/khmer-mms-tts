@@ -97,26 +97,27 @@ from . import build_hf
 
 
 def _mas_compiled(repo_dir: str) -> bool:
-    """True iff a compiled ``.so`` exists under
+    """True iff a compiled extension (``.so`` or ``.pyd``) exists under
     ``{repo_dir}/monotonic_align/monotonic_align/``."""
     mas_inner = os.path.join(repo_dir, "monotonic_align", "monotonic_align")
     return (
         os.path.isdir(mas_inner)
-        and any(f.endswith(".so") for f in os.listdir(mas_inner))
+        and any(f.endswith((".so", ".pyd")) for f in os.listdir(mas_inner))
     )
 
 
 def preflight(cfg: dict[str, Any]) -> bool:
     """Lightweight pre-flight. Returns True if training can proceed.
 
-    * If ``local_train`` is missing, builds it automatically (idempotent --
-      matches the upstream pipeline flow).
+    * If ``local_train`` or ``local_eval`` is missing, builds both
+      automatically (idempotent -- matches the upstream pipeline flow).
     * If repo / MAS / base-model are missing, prints guidance to run
       ``make env`` first and returns False.
     """
     repo_dir = cfg["repo_dir"]
     model_dir = cfg["paths"]["model_dir"]
     local_train = cfg["paths"]["local_train"]
+    local_eval = cfg["paths"]["local_eval"]
 
     if not os.path.isdir(repo_dir) or not os.path.exists(
         os.path.join(repo_dir, "run_vits_finetuning.py")
@@ -125,7 +126,7 @@ def preflight(cfg: dict[str, Any]) -> bool:
         print(" Run `make env` first.")
         return False
     if not _mas_compiled(repo_dir):
-        print(f"[MISSING] MAS .so not found under "
+        print(f"[MISSING] MAS extension not found under "
               f"{repo_dir}/monotonic_align/monotonic_align/")
         print(" Run `make env` first.")
         return False
@@ -133,12 +134,16 @@ def preflight(cfg: dict[str, Any]) -> bool:
         print(f"[MISSING] Base model not found: {model_dir}/model.safetensors")
         print(" Run `make env` first (convert_discriminator step).")
         return False
-    if not os.path.isdir(local_train):
-        print(f"[info] local_train missing: {local_train}")
+    if not os.path.isdir(local_train) or not os.path.isdir(local_eval):
+        print(f"[info] HF dataset cache missing (train={os.path.isdir(local_train)}, "
+              f"eval={os.path.isdir(local_eval)})")
         print(" Building HF datasets automatically (idempotent)...")
         build_hf.build_datasets(cfg)
         if not os.path.isdir(local_train):
             print(f"[MISSING] local_train still missing after build: {local_train}")
+            return False
+        if not os.path.isdir(local_eval):
+            print(f"[MISSING] local_eval still missing after build: {local_eval}")
             return False
     return True
 
@@ -283,7 +288,7 @@ def write_config_json(cfg: dict[str, Any], config: dict[str, Any]) -> str:
     parent = os.path.dirname(config_path)
     if parent:
         os.makedirs(parent, exist_ok=True)
-    with open(config_path, "w") as f:
+    with open(config_path, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
     return config_path
 
@@ -292,8 +297,10 @@ def launch_training(cfg: dict[str, Any], config_path: str) -> int:
     """Launch ``accelerate launch run_vits_finetuning.py <config_path>``.
 
     Uses ``cwd=cfg["repo_dir"]``, ``--num_processes 1`` and
-    ``--mixed_precision cfg["precision"]``. Streams stdout/stderr to the
-    console line-by-line. Returns the process exit code.
+    ``--mixed_precision cfg["precision"]``. Always exports ``KHMER_EVAL_PATH``
+    into the subprocess environment so Patch B loads the shared validation
+    split even on resumed runs where ``build_hf`` was skipped.
+    Streams stdout/stderr to the console line-by-line. Returns the process exit code.
 
     If the host disconnects, rerun ``make train`` -- the resume scanner will
     pick up the most recent checkpoint automatically.
@@ -305,6 +312,10 @@ def launch_training(cfg: dict[str, Any], config_path: str) -> int:
         "run_vits_finetuning.py",
         config_path,
     ]
+    env = os.environ.copy()
+    env["KHMER_EVAL_PATH"] = cfg["paths"]["local_eval"]
+
+    print(f"KHMER_EVAL_PATH={env['KHMER_EVAL_PATH']}")
     print(" ".join(cmd))
 
     process = subprocess.Popen(
@@ -314,6 +325,7 @@ def launch_training(cfg: dict[str, Any], config_path: str) -> int:
         universal_newlines=True,
         bufsize=1,
         cwd=cfg["repo_dir"],
+        env=env,
     )
     try:
         assert process.stdout is not None

@@ -1,11 +1,11 @@
-"""Build HuggingFace datasets on disk from the data_khmer.py CSVs.
+"""Build HuggingFace datasets on disk from the dataset.prepare CSVs.
 
 This module replaces the original reference raw-audio-walking dataset builder
 with a thin layer over the CSVs that :mod:`khmer_tts.dataset.prepare` already
 produced:
 
 * ``subset_<SUBSET_ID>.csv`` -> training data (read via ``cfg["paths"]["train_csv"]``)
-* ``shared_test.csv`` -> eval data (read via ``cfg["paths"]["test_csv"]``)
+* ``shared_val.csv`` -> validation data (read via ``cfg["paths"]["val_csv"]``)
 
 Both CSVs have columns::
 
@@ -16,12 +16,13 @@ We rename to the column names the training script expects (``audio``, ``text``),
 add ``speaker_id=0`` (single-speaker), cast the audio column to HF
 ``Audio(sampling_rate=16000)``, and save to disk via ``Dataset.save_to_disk``.
 
-IMPORTANT: the eval set is ``shared_test.csv`` from data_khmer.py, NOT a
-re-split of the training data. This means all 4 subset runs (5h/10h/15h/19h)
-are scored against the SAME held-out utterances -> directly comparable numbers
-for the thesis data-scale comparison.
+IMPORTANT: the training-time validation set is ``shared_val.csv`` (592
+utterances), shared across all four subset runs (S1-S4, 5h/10h/15h/17h) for
+fair validation-based checkpoint selection, while ``shared_test.csv`` (592
+utterances) remains strictly held out for final objective evaluation
+(MCD, DTW-aligned STOI, and ECAPA-TDNN SIM).
 
-The eval path is exposed to the patched training script via the
+The validation path is exposed to the patched training script via the
 ``KHMER_EVAL_PATH`` environment variable (see :mod:`khmer_tts.train.patches`).
 
 CLI::
@@ -29,7 +30,7 @@ CLI::
     python -m khmer_tts.train.build_hf --config s4
 
 :func:`build_datasets` is also called from :mod:`khmer_tts.train.run` when the
-train cache is missing, matching the upstream pipeline flow.
+train or eval cache is missing, matching the upstream pipeline flow.
 """
 
 from __future__ import annotations
@@ -109,24 +110,24 @@ def csv_to_hf_dataset(csv_path: str, cache_path: str, label: str) -> None:
 
 
 def build_datasets(cfg: dict[str, Any]) -> None:
-    """Build both the train and eval HF datasets and expose the eval path
+    """Build both the train and validation HF datasets and expose the eval path
     to the patched training script via ``$KHMER_EVAL_PATH``.
 
     Idempotent: each cache is skipped if it already exists.
     """
     subset_id = cfg["subset_id"]
     train_csv = cfg["paths"]["train_csv"]
-    test_csv = cfg["paths"]["test_csv"]
+    val_csv = cfg["paths"]["val_csv"]
     local_train = cfg["paths"]["local_train"]
     local_eval = cfg["paths"]["local_eval"]
 
     print(f"Building datasets for subset {subset_id}...")
     csv_to_hf_dataset(train_csv, local_train, "train")
-    csv_to_hf_dataset(test_csv, local_eval, "eval")
+    csv_to_hf_dataset(val_csv, local_eval, "eval")
 
-    # Expose eval path to the patched training script (Patch B in patches.py
-    # reads this env var so the eval split is the same shared_test set across
-    # all four subset runs).
+    # Expose validation path to the patched training script (Patch B in
+    # patches.py reads this env var so every subset uses the same shared_val
+    # split for checkpoint selection while shared_test stays held out).
     os.environ["KHMER_EVAL_PATH"] = local_eval
 
     # Print subset stats (best-effort -- don't fail if reload hiccups).

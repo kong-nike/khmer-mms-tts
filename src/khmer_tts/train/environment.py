@@ -83,8 +83,7 @@ def preflight(cfg: dict[str, Any]) -> None:
     project_root = cfg["project_root"]
     try:
         if os.path.isdir(project_root):
-            stat = os.statvfs(project_root)
-            free_gb = (stat.f_frsize * stat.f_bavail) / 1e9
+            free_gb = shutil.disk_usage(project_root).free / 1e9
             print(f"[ok] Free space on {project_root}: {free_gb:.1f} GB")
             if free_gb < 8:
                 print(" [WARN] Low disk space. Training will likely fail mid-run.")
@@ -140,7 +139,7 @@ def preflight(cfg: dict[str, Any]) -> None:
     mas_inner = os.path.join(cfg["repo_dir"], "monotonic_align", "monotonic_align")
     mas_built = (
         os.path.isdir(mas_inner)
-        and any(f.endswith(".so") for f in os.listdir(mas_inner))
+        and any(f.endswith((".so", ".pyd")) for f in os.listdir(mas_inner))
     )
     if mas_built:
         print("[ok] Monotonic align already compiled")
@@ -208,9 +207,9 @@ def build_mas(cfg: dict[str, Any]) -> None:
     mas_dir = os.path.join(repo_dir, "monotonic_align")
     inner = os.path.join(mas_dir, "monotonic_align")
     if os.path.isdir(inner):
-        so_files = [f for f in os.listdir(inner) if f.endswith(".so")]
-        if so_files:
-            print(f"[skip] MAS already built: {so_files}")
+        ext_files = [f for f in os.listdir(inner) if f.endswith((".so", ".pyd"))]
+        if ext_files:
+            print(f"[skip] MAS already built: {ext_files}")
             return
     os.makedirs(inner, exist_ok=True)
 
@@ -221,9 +220,9 @@ def build_mas(cfg: dict[str, Any]) -> None:
     if result.returncode != 0:
         print(result.stderr)
         raise SystemExit("MAS build failed.")
-    so_files = [f for f in os.listdir(inner) if f.endswith(".so")]
-    assert so_files, "build reported success but no .so produced"
-    print(f"MAS built: {so_files}")
+    ext_files = [f for f in os.listdir(inner) if f.endswith((".so", ".pyd"))]
+    assert ext_files, "build reported success but no .so/.pyd extension produced"
+    print(f"MAS built: {ext_files}")
 
 
 def convert_discriminator(cfg: dict[str, Any]) -> None:

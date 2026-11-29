@@ -52,7 +52,7 @@ make prepare S=s4
 - **Runtime**: about 2-5 min (I/O-bound).
 - **Disk**: about 5 MB of CSVs.
 - **Output**: `{processed_dir}/unified_manifest.csv`,
-  `{processed_dir}/subsets/subset_S{1..4}_*.csv`, `shared_val.csv`,
+  `{processed_dir}/subsets/subset_S{1..4}.csv`, `shared_val.csv`,
   `shared_test.csv`, `{processed_dir}/analysis/dataset_statistics.csv`.
 
 Validate:
@@ -123,8 +123,9 @@ make env S=s4
 make train S=s4
 ```
 - **What it does**: builds the HF dataset cache from `subset_S4.csv` +
-  `shared_test.csv`, writes the training JSON config, scans for a resumable
-  checkpoint, then `accelerate launch run_vits_finetuning.py`.
+  `shared_val.csv` (training-time validation; `shared_test.csv` stays held out
+  for final evaluation), writes the training JSON config, scans for a resumable
+  checkpoint, then runs `accelerate launch run_vits_finetuning.py`.
 - **Runtime**: about 20-34 h on T4 (batch 16, fp16); about 7-12 h on A100
   (batch 64, bf16). Set `batch_size`/`precision` in `configs/local.yaml` for
   your GPU.
@@ -149,17 +150,27 @@ make export S=s4 STEP=100000
 
 Pick `STEP` from the best-checkpoint table produced by `make monitor`.
 
-## 9. Evaluate MCD (on the GPU machine)
+## 9. Evaluate Objective Metrics (on the GPU machine)
 
 ```bash
 make evaluate S=s4 STEP=100000
 ```
-- **What it does**: loads the exported model via `pipeline("text-to-speech")`,
-  synthesises every utterance in `shared_test.csv`, computes Mel Cepstral
-  Distortion (DTW mode) per pair, prints mean/median/std.
-- **Runtime**: about 10-30 min. **Disk**: about 1 GB of temp WAVs (deletable after).
-- **Output**: printed MCD score (dB); WAVs under
-  `{project_root}/mcd_eval_S4_100000/`.
+- **What it does**: loads the exported model (or raw checkpoint with
+  `--from-checkpoint`), synthesizes every utterance in `shared_test.csv` across
+  three seeds (`0, 1, 2`), and computes **MCD** (DTW mode), **DTW-aligned STOI**,
+  and **ECAPA-TDNN Speaker Similarity (SIM)** with 95% bootstrap CIs.
+- **Runtime**: about 15-45 min (GPU recommended).
+- **Output**: `{project_root}/mcd_eval_S4_100000/eval_S4_100000.csv` and
+  `eval_summary_S4_100000.json`.
+
+To compute paired bootstrap 95% CIs across subsets (Table 5 of the paper):
+
+```bash
+python -m khmer_tts.stats \
+  --inputs S1:<path>/eval_S1_30000.csv S2:<path>/eval_S2_48000.csv \
+           S3:<path>/eval_S3_86000.csv S4:<path>/eval_S4_100000.csv \
+  --output paired_bootstrap.csv
+```
 
 ## 10. Pull results back to laptop (optional)
 

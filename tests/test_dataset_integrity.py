@@ -187,6 +187,30 @@ def run(cfg: dict) -> int:
     return 0
 
 
+def test_check_split_and_disjoint_logic(tmp_path: Path) -> None:
+    """Pytest unit test verifying integrity-checker logic without the full corpus."""
+    wav1 = tmp_path / "a.wav"
+    wav2 = tmp_path / "b.wav"
+    wav1.write_bytes(b"RIFF")
+    wav2.write_bytes(b"RIFF")
+
+    row1 = {
+        "audio_path": str(wav1),
+        "story_code": "BC",
+        "chapter": "ch1",
+        "sub_batch": "b1",
+        "audio_filename": "a",
+        "raw_text": "សួស្តី",
+        "normalized_text": "សួស្តី",
+        "duration_sec": "2.5",
+    }
+    row2 = {**row1, "audio_path": str(wav2), "audio_filename": "b"}
+
+    assert _check_split("train", [row1]) == []
+    assert _check_disjoint({"train": [row1], "test": [row2]}) == []
+    assert len(_check_disjoint({"train": [row1], "test": [row1]})) == 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Validate a built dataset (audio exists, duration>0, "

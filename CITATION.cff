@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "The Impact of Lexical Diversity and Data Scale on Fine-Tuning Khmer MMS-TTS"
+message: "If you use this pipeline or reproduce these experiments, please cite our paper."
+type: software
+authors:
+  - family-names: "Lean"
+    given-names: "Sokkong"
+    email: "sokkong.lean@student.cadt.edu.kh"
+    affiliation: "Department of Computer Science, Institute of Digital Technology (IDT), Cambodia Academy of Digital Technology (CADT)"
+  - family-names: "Him"
+    given-names: "Soklong"
+    affiliation: "Institute of Digital Research and Innovation (IDRI), Cambodia Academy of Digital Technology (CADT)"
+repository-code: "https://github.com/kong-nike/khmer-mms-tts"
+license: MIT
+keywords:
+  - Khmer Text-to-Speech
+  - MMS-TTS
+  - VITS
+  - Low-resource speech synthesis
+  - Lexical diversity
+  - Mel-Cepstral Distortion

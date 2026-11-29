@@ -207,11 +207,13 @@ def best_checkpoint_table(
 ) -> str:
     """Rank checkpoints by validation loss (lower = better) and write a text table.
 
-    Prefers ``val_loss_mel_kl``; falls back to ``val_summed_losses``,
-    ``val_loss_mel``, then ``val_loss_kl`` if absent.
+    Prefers ``val_loss_mel`` (L1 mel-spectrogram reconstruction loss, the
+    closest proxy to MCD; avoids ``val_loss_mel_kl`` where KL dominates and
+    biases toward undertrained checkpoints). Falls back to ``val_loss_mel_kl``,
+    ``val_summed_losses``, then ``val_loss_kl`` if absent.
     """
     rank_tag = None
-    for tag in ("val_loss_mel_kl", "val_summed_losses", "val_loss_mel", "val_loss_kl"):
+    for tag in ("val_loss_mel", "val_loss_mel_kl", "val_summed_losses", "val_loss_kl"):
         if combined.get(tag):
             rank_tag = tag
             break

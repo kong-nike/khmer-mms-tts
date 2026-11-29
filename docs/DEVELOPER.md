@@ -2,7 +2,7 @@
 
 This document explains how the pipeline is engineered: what comes from the
 upstream repository, what we added, how the stages connect, and how to
-reproduce the S1S4 experiments. Read this alongside `patches/README.md`.
+reproduce the S1-S4 experiments. Read this alongside `patches/README.md`.
 
 ## 1. What is inherited from upstream `finetune-hf-vits`?
 
@@ -14,7 +14,7 @@ pieces of it directly:
 | Upstream artefact | Used by | Notes |
 |---|---|---|
 | `run_vits_finetuning.py` | `train.run` (launched via `accelerate`) | The training loop. We patch it (see below) but do not rewrite it. |
-| `monotonic_align/` (Cython) | compiled in `train.environment.build_mas` | Monotonic Alignment Search finds optimal textaudio alignment. Pure-Python fallback is ~50 slower. |
+| `monotonic_align/` (Cython) | compiled in `train.environment.build_mas` | Monotonic Alignment Search finds optimal text-audio alignment. Pure-Python fallback is ~50x slower. |
 | `convert_original_discriminator_checkpoint.py` | `train.environment.convert_discriminator` | `facebook/mms-tts-khm` ships a generator only; VITS fine-tuning needs a discriminator (it's a GAN). This script downloads `D_100000.pth`, remaps keys, saves a unified checkpoint. |
 | VITS model + loss recipe | implicit (via the script) | The five-term GAN loss (mel / KL / duration / disc / gen / fmaps) and the `weight_*` values in `configs/base.yaml` are upstream's recipe, not ours. |
 
@@ -33,9 +33,10 @@ runtime by `train.patches.apply_all`, never committed):
   datasets set `speaker_id=0`, but upstream hard-indexes `batch["speaker_id"]`.
   Defensive: lets training proceed if a future dataset variant omits the column.
 - **Patch B** `load_from_disk` instead of `load_dataset`. Upstream fetches
-  from the Hub; we build HF datasets locally from CSVs. The eval path is read
-  from the `KHMER_EVAL_PATH` env var so **all four subset runs share one eval
-  set** this is what makes the S1S4 MCD comparison valid.
+  from the Hub; we build HF datasets locally from CSVs. The validation path is
+  read from the `KHMER_EVAL_PATH` env var so **all four subset runs share one
+  validation set** (`shared_val.csv`), keeping `shared_test.csv` strictly held
+  out for final objective evaluation.
 - **Patch C** matplotlib `buffer_rgba()` replaces the removed `tostring_rgb()`.
   Affects only the inline TensorBoard sample image, not training.
 
@@ -43,23 +44,24 @@ Each patch asserts its pattern is present before replacing, then re-reads and
 asserts the replacement landed. A silent no-op is impossible upstream changes
 fail loudly.
 
-### 2b. CSV HuggingFace dataset bridge (`src/khmer_tts/train/build_hf.py`)
+### 2b. CSV -> HuggingFace dataset bridge (`src/khmer_tts/train/build_hf.py`)
 
-`dataset.prepare` writes plain CSVs (`subset_S4.csv`, `shared_test.csv`).
-`build_hf.csv_to_hf_dataset` reads a CSV, renames `audio_pathaudio` and
-`normalized_texttext`, adds `speaker_id=0`, casts the audio column to
-`Audio(sampling_rate=16000)`, and `save_to_disk`s the result. The training
-script consumes these via `load_from_disk` (Patch B).
+`dataset.prepare` writes plain CSVs (`subset_S4.csv`, `shared_val.csv`,
+`shared_test.csv`). `build_hf.csv_to_hf_dataset` reads a CSV, renames
+`audio_path -> audio` and `normalized_text -> text`, adds `speaker_id=0`,
+casts the audio column to `Audio(sampling_rate=16000)`, and `save_to_disk`s
+the result. Training uses `subset_<S>.csv` + `shared_val.csv` via
+`load_from_disk` (Patch B).
 
 ### 2c. Resume-scanner (`src/khmer_tts/train/run.py` `detect_resume`)
 
 This fixed a real bug. HuggingFace `Trainer` writes `optimizer.pt`, but
 `run_vits_finetuning.py` uses `accelerator.save_state()` which writes
 `optimizer.bin`. A scanner that only checks `.pt` finds nothing and starts
-fresh overwriting hours of progress. Our scanner checks for
+fresh, overwriting hours of progress. Our scanner checks for
 `optimizer.pt` **OR** `optimizer.bin` plus `model.safetensors` **OR**
-`pytorch_model.bin`. This matters on (frequent disconnects) and on
-Lightning (paid uptime you don't want to restart).
+`pytorch_model.bin`. This matters on ephemeral cloud runtimes (frequent
+disconnects) and on Lightning AI (paid uptime you don't want to restart).
 
 ### 2d. Dataset preparation + analysis (`src/khmer_tts/dataset/`)
 
@@ -141,25 +143,25 @@ not change them without watching TensorBoard.**
 
 | Loss | Weight | Raw range | Role |
 |---|---|---|---|
-| `mel_loss` | 35 | ~1040 | L1 on mel-spectrogram. Most stable signal. |
-| `kl_loss` | 1.5 | ~15 | KL divergence. Prevents posterior collapse. |
-| `duration` | 1 | ~13 | MAE on phoneme durations vs MAS. |
-| `disc_loss` | 3 | ~13 | Discriminator real/fake. |
-| `gen_loss` | 1 | ~310 | Generator "fool disc". |
-| `fmaps` | 1 | ~515 | Feature-matching L1. Stabilises GAN. |
+| `mel_loss` | 35 | ~10-40 | L1 on mel-spectrogram. Most stable signal. |
+| `kl_loss` | 1.5 | ~1-5 | KL divergence. Prevents posterior collapse. |
+| `duration` | 1 | ~1-3 | MAE on phoneme durations vs MAS. |
+| `disc_loss` | 3 | ~1-3 | Discriminator real/fake. |
+| `gen_loss` | 1 | ~3-10 | Generator "fool disc". |
+| `fmaps` | 1 | ~5-15 | Feature-matching L1. Stabilises GAN. |
 
 **Mode-collapse red flags (watch in TensorBoard):**
 
-1. `gen_loss 0`, `disc_loss` spikes generator winning buzzy audio.
-2. `disc_loss 0`, `gen_loss` spikes discriminator winning no improvement.
-3. `mel_loss` spikes after stability GAN collapse. Stop, resume, drop LR.
-4. `kl_loss 0` posterior collapse. Decoder ignores text. Increase `weight_kl`.
-5. `duration_loss` not decreasing MAS not compiled (re-run `make env`).
+1. `gen_loss -> 0`, `disc_loss` spikes -- generator winning -> buzzy audio.
+2. `disc_loss -> 0`, `gen_loss` spikes -- discriminator winning -> no improvement.
+3. `mel_loss` spikes after stability -- GAN collapse. Stop, resume, drop LR.
+4. `kl_loss -> 0` -- posterior collapse. Decoder ignores text. Increase `weight_kl`.
+5. `duration_loss` not decreasing -- MAS not compiled (re-run `make env`).
 
-Healthy run: `mel` drops 2512, `kl` steady 15, `disc`+`gen` **oscillate**
-(not decrease). The best checkpoint is usually at 60k90k steps, **not** 100k 
-trust eval, not the final step. Use `make monitor` to find the best checkpoint
-by eval loss.
+Healthy run: `mel` drops 25 -> 12, `kl` steady 1-5, `disc`+`gen` **oscillate**
+(not decrease). Checkpoint selection should use **`val_loss_mel`** (not
+`val_loss_mel_kl`, where KL dominates and biases toward undertrained steps).
+Use `make monitor` to rank checkpoints by `val_loss_mel`.
 
 ## 6. Known limitations
 
@@ -183,9 +185,9 @@ by eval loss.
 ## 7. Bugs found and fixed during the migration
 
 This section records four bugs that were found while moving the pipeline from
-to Lightning AI, and one non-bug that was investigated and dismissed.
+Colab to Lightning AI, and one non-bug that was investigated and dismissed.
 All four bugs are fixed in the committed code. The section exists so the
-fixes are auditable read it for context, but you don't need to do anything
+fixes are auditable -- read it for context, but you don't need to do anything
 differently; the code already behaves correctly.
 
 ### 7.1 `analyze.py` `writerow` called with a list instead of a dict
@@ -252,8 +254,8 @@ script before the data-scale comparison can be reported.
 
 ### 7.5 Data-split integrity (investigated, no fix needed)
 
-A concern was raised that the S4 model (trained on ) and the S1S3 models
-(trained on Lightning) might have been trained on different train/val/test
+A concern was raised that the S4 model (trained on Colab) and the S1-S3 models
+(trained on Lightning AI) might have been trained on different train/val/test
 splits. Both environments use random seed 42, but if the file listing order
 differs between machines, the pre-shuffle ordering differs and the split could
 come out different.

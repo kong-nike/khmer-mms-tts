@@ -5,28 +5,58 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "khmer-mms-tts"
 version = "1.0.0"
-description = "Reproducible fine-tuning pipeline for Facebook MMS-TTS on Khmer speech."
+description = "Reproducible fine-tuning and evaluation pipeline for Meta MMS-TTS on Khmer speech."
 readme = "README.md"
-requires-python = ">=3.10"
-license = { text = "MIT" }
-authors = [{ name = "Khmer TTS Research" }]
+requires-python = ">=3.10,<3.13"
+license = { file = "LICENSE" }
+authors = [
+    { name = "Sokkong Lean", email = "sokkong.lean@student.cadt.edu.kh" },
+    { name = "Soklong Him" },
+]
+keywords = ["tts", "khmer", "mms-tts", "vits", "speech-synthesis", "low-resource"]
 dependencies = [
     "PyYAML>=6.0",
+    "tqdm>=4.66.0",
 ]
 
 [project.optional-dependencies]
-# Install the heavy stack separately to avoid forcing torch on CPU-only
-# machines that only want to run analysis/monitor/visualize.
+# Install heavy stacks separately to avoid forcing torch on CPU-only machines
+# that only run dataset preparation, analysis, monitoring, or visualization.
 train = [
-    "transformers==4.46.1", "datasets==2.21.0", "accelerate==1.1.1",
-    "torch==2.5.1", "librosa==0.10.2.post1", "soundfile==0.12.1",
-    "safetensors==0.4.5", "tensorboard==2.18.0",
+    "transformers==4.46.1",
+    "datasets==2.21.0",
+    "accelerate==1.1.1",
+    "torch==2.5.1",
+    "librosa==0.10.2.post1",
+    "soundfile==0.12.1",
+    "safetensors==0.4.5",
+    "tensorboard==2.18.0",
 ]
 analysis = [
-    "lexicalrichness", "khmer_nlp_toolkits", "khmer-nlp-kcc",
-    "khmerphonemizer", "uroman", "pandas", "matplotlib",
+    "lexicalrichness",
+    "khmer_nlp_toolkits",
+    "khmer-nlp-kcc",
+    "uroman",
+    "pandas",
+    "matplotlib==3.9.2",
+    "Pillow",
 ]
-eval = ["pymcd", "librosa", "soundfile", "pandas"]
+eval = [
+    "pymcd",
+    "pystoi",
+    "speechbrain",
+    "librosa==0.10.2.post1",
+    "soundfile==0.12.1",
+    "pandas",
+    "numpy",
+]
+demo = [
+    "gradio>=4.0",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
 
 [project.scripts]
 khmer-tts = "khmer_tts.cli:main"
@@ -34,5 +64,10 @@ khmer-tts = "khmer_tts.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-khmer_tts = ["../../configs/*.yaml"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

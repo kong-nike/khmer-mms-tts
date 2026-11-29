@@ -10,9 +10,9 @@ Machine-specific paths never enter git. The config is split into three
 layers:
 
 ```
-configs/base.yaml -- committed, shared (hyperparams, loss weights, no paths)
-configs/local.yaml -- git-ignored, per-machine (the 5 storage roots go here)
-configs/sN_*.yaml -- committed, per-subset (subset_id only)
+configs/base.yaml  -- committed, shared (hyperparams, loss weights, no paths)
+configs/sN.yaml    -- committed, per-subset (subset_id + max_steps)
+configs/local.yaml -- git-ignored, per-machine (the 5 storage roots + optional local overrides)
 ```
 
 `local.yaml` is in `.gitignore`. Each machine has its own `local.yaml` that
@@ -31,7 +31,7 @@ $EDITOR configs/local.yaml
 
 ### Path values by environment
 
-| Key | Laptop | Lightning AI Studio | |
+| Key | Laptop | Lightning AI Studio | Google Colab |
 |---|---|---|---|
 | `raw_corpus` | `/home/USER/data/sabay-corpus/Female` | `/teamspace/datasets/sabay-corpus/Female` | `/content/drive/MyDrive/AI Sound Record/sabay-corpus/Female` |
 | `processed_dir` | `/home/USER/data/processed/Female` | `/teamspace/datasets/processed/Female` | `/content/drive/MyDrive/dataset/Trainable/Female` |
@@ -62,10 +62,10 @@ machine, something is wrong the path belongs in `configs/local.yaml` instead.
 test runs (set `max_steps: 1000` in `local.yaml`). Not for a 30-hour training
 run.
 
-**** disconnects freely (12h timeout, idle timeout, quota). The
+**Ephemeral cloud runtimes (e.g., Colab)** disconnect freely (12h timeout, idle timeout, quota). The
 `detect_resume` scanner in `train/run.py` is what saves a long run here: it
 finds the last checkpoint with both optimizer state and weights, in either
-`.pt` or `.bin` format, and resumes from it. On this is
+`.pt` or `.bin` format, and resumes from it. On ephemeral runtimes this is
 survival-critical.
 
 **Hosted GPU instances (Lightning, etc.)** the filesystem and the running
@@ -123,7 +123,7 @@ raw corpus and for archiving.
 ### Ongoing sync (after the first pull)
 - Code changes on laptop -> `git push` -> on the instance: `git pull`. Your
   `local.yaml` on each machine is untouched (git-ignored).
-- Never edit `base.yaml` or `sN_*.yaml` with machine-specific paths they're
+- Never edit `base.yaml` or `sN.yaml` with machine-specific paths -- they're
   shared. If you need a per-machine override, put it in `local.yaml`.
 - To sync produced checkpoints back to your laptop, use `scp`/`rsync`/durable
   storage. Don't commit them (they're in `.gitignore` anyway, at ~450 MB each).

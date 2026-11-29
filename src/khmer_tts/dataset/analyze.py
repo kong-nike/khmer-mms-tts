@@ -57,6 +57,14 @@ from tqdm.auto import tqdm
 
 from khmer_tts.config import add_config_arg, load_config
 from khmer_tts.paths import ensure_dirs
+from khmer_tts.text import (
+    ASPIRATED_MAP,
+    NON_PHONEME_TOKENS,
+    PUNCT,
+    restore_aspiration,
+    romanize_khmer,
+    tokenize_words,
+)
 
 from .manifest import (
     SUBSET_ORDER,
@@ -68,46 +76,10 @@ from .manifest import (
 
 
 # ===========================================================================
-# Phase 2 -- Word Segmentation ()
+# Phase 2 -- Word Segmentation
+# (PUNCT and tokenize_words live in khmer_tts.text.normalize and are
+# re-exported here for backward compatibility.)
 # ===========================================================================
-
-# Punctuation set filtered out of segmentation output. Copied verbatim from
-# .
-PUNCT = {'។', '៕', '៖', '.', ',', '!', '?', ';', ':', '(', ')', '[', ']',
-         '{', '}', '"', "'", '', '', '', '-', '', ' '}
-
-
-def tokenize_words(text: str) -> list[str]:
-    """Unicode-canonicalize then segment. Returns list of tokens (no
-    punctuation).
-
-    IMPORTANT -- on khnormal():
-      khnormal() is a UNICODE CANONICALIZATION step (reorders Khmer character
-      sequences into canonical Unicode order, resolves equivalent
-      representations, removes zero-width joiners). It is a technical
-      prerequisite for the segmenter and is NOT linguistic text normalization.
-      The corpus was already linguistically normalized by the dataset creator
-      (number-to-word, abbreviation expansion, spelling correction). No
-      additional linguistic normalization is performed.
-
-    Imports of ``khmer_nlp_toolkits`` are deferred to first call so that
-    merely importing this module does not require the (heavy) Khmer NLP
-    stack to be installed -- the CLI's ``--help`` should work without it.
-    """
-    try:
-        from khmer_nlp_toolkits.text.segmentation import word_segment
-        from khmer_nlp_toolkits.text.normalize import khnormal
-    except Exception as e: # pragma: no cover - environment guard
-        raise ImportError(
-            "khmer_nlp_toolkits is required for word segmentation. "
-            "Install with: pip install khmer_nlp_toolkits"
-        ) from e
-    try:
-        text = khnormal(text)
-        words = word_segment(text, word_type="mor", rt_type='list')
-        return [w.strip() for w in words if w.strip() and w not in PUNCT]
-    except Exception:
-        return []
 
 
 def segment_words(cfg: dict[str, Any]) -> None:
@@ -227,7 +199,11 @@ _LEXICAL_SUMMARY_FIELDS = [
 ]
 
 
-def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
+def compute_lexical_diversity(
+    cfg: dict[str, Any],
+    shuffle_utterances: bool = True,
+    seed: int = 42,
+) -> None:
     """Phase 4: compute TTR / MATTR / MTLD / Hapax for the configured subset.
 
     Reads ``cfg["paths"]["tokens_csv"]`` and writes:
@@ -238,18 +214,25 @@ def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
         summary, updated idempotently via :func:`upsert_summary_row` so a
         per-subset run does not clobber the other subsets' rows.
 
+    When ``shuffle_utterances=True`` (default, matching Section 3.4 & Table 2
+    of the paper), utterances are randomly reordered with ``seed`` before
+    computing order-sensitive MATTR and MTLD so S1-S3 (concatenated by story
+    chunk) are directly comparable to S4 (globally shuffled).
+
     Library: lexicalrichness (McCarthy & Jarvis 2010, 2007 metrics).
 
-    IMPORTANT (copied from ): ``LexicalRichness`` expects a STRING (it
-    tokenizes internally via whitespace split after lowercasing + digit
-    stripping). Passing a list crashes with
-    ``AttributeError: 'list' object has no attribute 'lower'``. For Khmer
-    text, lowercasing is a no-op (no case) and there are no digits after
-    segmentation, so the default preprocessor is safe.
+    IMPORTANT: ``LexicalRichness`` expects a STRING (it tokenizes internally
+    via whitespace split after lowercasing + digit stripping). Passing a list
+    crashes with ``AttributeError: 'list' object has no attribute 'lower'``.
+    For Khmer text, lowercasing is a no-op (no case) and there are no digits
+    after segmentation, so the default preprocessor is safe.
     """
+    import random
+    from collections import defaultdict
+
     try:
         from lexicalrichness import LexicalRichness
-    except Exception as e: # pragma: no cover - environment guard
+    except Exception as e:  # pragma: no cover - environment guard
         raise ImportError(
             "lexicalrichness is required for lexical diversity. "
             "Install with: pip install lexicalrichness"
@@ -263,10 +246,20 @@ def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
         print(f" [skip] {subset_id}: tokens file not found ({tokens_path})")
         return
 
-    tokens = [row['token'] for row in read_csv_rows(tokens_path)]
-    if not tokens:
+    token_rows = read_csv_rows(tokens_path)
+    if not token_rows:
         print(f" [skip] {subset_id}: no tokens")
         return
+
+    if shuffle_utterances and 'utterance_idx' in token_rows[0]:
+        by_utt: dict[str, list[str]] = defaultdict(list)
+        for row in token_rows:
+            by_utt[row['utterance_idx']].append(row['token'])
+        utt_keys = list(by_utt.keys())
+        random.Random(seed).shuffle(utt_keys)
+        tokens = [tok for k in utt_keys for tok in by_utt[k]]
+    else:
+        tokens = [row['token'] for row in token_rows]
 
     total_words = len(tokens)
     unique_words = len(set(tokens))
@@ -323,19 +316,8 @@ def compute_lexical_diversity(cfg: dict[str, Any]) -> None:
 
 
 # ===========================================================================
-# Phase 5 -- Uroman (OPTIONAL stub) ()
+# Phase 5 -- Uroman (OPTIONAL stub; romanize_khmer in khmer_tts.text.g2p)
 # ===========================================================================
-
-def romanize_khmer(word: str, uroman: Any) -> str:
-    """Romanize a Khmer word using uroman. Returns empty string on error.
-
-    Faithfully copied from . ``uroman`` is a ``uroman.Uroman`` instance
-    (the caller initializes it once because loading is expensive).
-    """
-    try:
-        return uroman.romanize_string(word)
-    except Exception:
-        return ""
 
 
 def romanize_words(cfg: dict[str, Any]) -> None:
@@ -394,41 +376,10 @@ def romanize_words(cfg: dict[str, Any]) -> None:
 
 
 # ===========================================================================
-# Phase 6 -- G2P via KhmerPhonemizer + Lexicon merge ()
+# Phase 6 -- G2P via KhmerPhonemizer + Lexicon merge
+# (ASPIRATED_MAP and restore_aspiration live in khmer_tts.text.g2p and are
+# re-exported here for backward compatibility.)
 # ===========================================================================
-
-# -- ASPIRATION RESTORATION (documented G2P patch) --
-# Copied verbatim from . Maps the first Khmer grapheme of an aspirated
-# consonant cluster to (expected_plain, target_aspirated) so that when
-# khmer-nlp-kcc's g2p() emits the unaspirated form we can upgrade it.
-ASPIRATED_MAP: dict[str, tuple[str, str]] = {
-    'ខ': ('k', 'kh'), 'ឃ': ('k', 'kh'), # Velar aspirated
-    'ថ': ('t', 'th'), 'ធ': ('t', 'th'), # Alveolar/Dental aspirated
-    'ផ': ('p', 'ph'), 'ភ': ('p', 'ph'), # Bilabial aspirated
-    'ឆ': ('c', 'ch'), 'ឈ': ('c', 'ch'), # Palatal aspirated
-}
-
-
-def restore_aspiration(word: str, phoneme_list: list[str]) -> list[str]:
-    """Patch khmer-nlp-kcc G2P to restore dropped aspiration in initial
-    aspirated consonant clusters. See :func:`generate_ipa` docstring for the
-    full rationale.
-
-    KNOWN G2P LIMITATION (documented for methodology chapter):
-      khmer-nlp-kcc's g2p() drops aspiration in initial aspirated consonant
-      clusters (e.g., ខ -> /k/ instead of /kʰ/). This function patches that
-      by inspecting the first character of the Khmer grapheme and upgrading
-      the first phoneme token to its aspirated counterpart when the model
-      output the unaspirated version. Applied transparently to every word.
-    """
-    if not phoneme_list or not word:
-        return phoneme_list
-    first_char = word[0]
-    if first_char in ASPIRATED_MAP:
-        expected_plain, target_asp = ASPIRATED_MAP[first_char]
-        if phoneme_list[0] == expected_plain:
-            phoneme_list[0] = target_asp
-    return phoneme_list
 
 
 def generate_ipa(cfg: dict[str, Any]) -> None:
@@ -563,18 +514,8 @@ def merge_lexicon(cfg: dict[str, Any]) -> None:
 
 
 # ===========================================================================
-# Phase 7 -- Phoneme Frequency ()
+# Phase 7 -- Phoneme Frequency (NON_PHONEME_TOKENS in khmer_tts.text.g2p)
 # ===========================================================================
-
-# Tokens that are syllable/word boundary markers, not phonemes.
-# IMPORTANT (copied from ): KhmerPhonemizer outputs "." as a syllable
-# boundary marker between syllables in multi-syllable words (e.g.,
-# "kampuci" -> "k . a m . b u c . i "). This is NOT a phoneme. If not
-# filtered, "." becomes the most frequent "phoneme" in the corpus (~50k
-# occurrences in S4) and silently corrupts the ranking. We skip it here.
-# Add more here if KhmerPhonemizer emits other non-phoneme tokens in future
-# versions.
-NON_PHONEME_TOKENS = {'.', '|', '#', ''}
 
 _PHONEME_FREQ_FIELDS = ['NO', 'phoneme', 'count', 'frequency_per_10k']
 _PHONEME_SUMMARY_FIELDS = [

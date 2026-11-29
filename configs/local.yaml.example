@@ -4,7 +4,7 @@
 # Copy this file to local.yaml on each machine and fill in the paths.
 # local.yaml is git-ignored, so it never gets pushed -- each machine has its
 # own. This is the only file you edit to make the repo run on your machine;
-# base.yaml (shared defaults) and sN_*.yaml (per-subset) stay generic and
+# base.yaml (shared defaults) and sN.yaml (per-subset) stay generic and
 # committed, and never contain machine-specific paths.
 # ============================================================================
 

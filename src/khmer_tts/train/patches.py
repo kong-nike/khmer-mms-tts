@@ -57,7 +57,7 @@ def patch_speaker_id(repo_dir: str) -> None:
     dataset variant omits the column.
     """
     path = _run_script(repo_dir)
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         src = f.read()
 
     old = 'speaker_id=batch["speaker_id"],'
@@ -65,11 +65,11 @@ def patch_speaker_id(repo_dir: str) -> None:
     assert old in src, "Patch A: pattern not found in run_vits_finetuning.py"
     src = src.replace(old, new)
 
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(src)
 
     # Verify
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         verify = f.read()
     assert 'batch.get("speaker_id", None)' in verify, "Patch A verification failed"
     print("Patched run_vits_finetuning.py: A (speaker_id optional) -- verified")
@@ -86,7 +86,7 @@ def patch_load_from_disk(repo_dir: str) -> None:
     utterances.
     """
     path = _run_script(repo_dir)
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         src = f.read()
 
     if "from datasets import load_from_disk" not in src:
@@ -109,10 +109,10 @@ def patch_load_from_disk(repo_dir: str) -> None:
     )
     # `import os` is already present upstream (lines 7 and 17).
 
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(src)
 
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         verify = f.read()
     assert 'load_from_disk(data_args.dataset_name)' in verify, \
         "Patch B (train) verification failed"
@@ -135,7 +135,7 @@ def patch_matplotlib_buffer(repo_dir: str) -> None:
     not training itself.
     """
     path = _plot_file(repo_dir)
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         src = f.read()
 
     assert "tostring_rgb" in src, "Patch C: tostring_rgb not found in utils/plot.py"
@@ -149,10 +149,10 @@ def patch_matplotlib_buffer(repo_dir: str) -> None:
         " data = buf.reshape((height, width, 4))[:, :, :3]",
     )
 
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(src)
 
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         verify = f.read()
     assert "buffer_rgba()" in verify, "Patch C verification failed"
     assert "tostring_rgb" not in verify, \

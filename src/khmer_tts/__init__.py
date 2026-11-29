@@ -1,25 +1,24 @@
-"""Khmer MMS-TTS fine-tuning pipeline.
+"""Khmer MMS-TTS fine-tuning and evaluation pipeline.
 
-A reproducible research pipeline for fine-tuning Facebook's MMS-TTS (VITS)
-on Khmer speech data. Decoupled from Google ; paths are config-driven
-so the same code runs on , Lightning AI Studios, or a local GPU box.
+A reproducible research pipeline for fine-tuning Meta's MMS-TTS
+(``facebook/mms-tts-khm``, VITS) on Khmer speech across cumulative data-scale
+subsets (S1-S4). All machine-specific paths live in a git-ignored
+``configs/local.yaml``, so the same codebase runs on a laptop, local GPU
+workstation, or hosted GPU instance (Lightning AI, Colab, etc.) without source
+edits.
 
 Stages:
-    dataset.prepare - build S1-S4 subsets + train/val/test splits
-    dataset.analyze - statistics, lexical diversity, IPA, phoneme frequency
-    train.environment - clone upstream, build MAS, convert discriminator
-    train.run - launch accelerate fine-tuning
-    export - fold weight_norm, strip discriminator, save clean model
-    infer - generate speech from text
-    evaluate - Mel Cepstral Distortion vs. shared test set
-    monitor - parse TensorBoard logs, plot losses / LR
-    visualize - publication-grade figures
-
-Entry points:
-    python -m khmer_tts.dataset.prepare --config configs/s4.yaml
-    python -m khmer_tts.train.run --config configs/s4.yaml
-    python -m khmer_tts.export --config configs/s4.yaml --step 100000
-    python -m khmer_tts.evaluate --config configs/s4.yaml --step 100000
+    dataset.prepare   - build unified manifest, shared val/test, and S1-S4 subsets
+    dataset.analyze   - word segmentation, lexical diversity, IPA, phoneme frequency
+    train.environment - clone upstream, build MAS, convert discriminator, apply patches
+    train.build_hf    - convert train/val CSVs into local HuggingFace datasets
+    train.run         - resume-aware VITS fine-tuning via accelerate
+    export            - fold weight_norm, strip discriminator, save inference model
+    infer             - synthesize demo speech from Khmer text
+    evaluate          - multi-seed MCD, DTW-aligned STOI, and ECAPA-TDNN SIM
+    stats             - paired bootstrap 95% confidence intervals across subsets
+    monitor           - parse TensorBoard logs, plot losses/LR, rank by val_loss_mel
+    visualize         - publication-grade figures (600 DPI, Khmer font support)
 """
 
 __version__ = "1.0.0"
